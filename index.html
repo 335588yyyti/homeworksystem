@@ -6964,7 +6964,11 @@
                 showToast('已拿回上次打到一半、還沒儲存的內容');
             }
             document.getElementById('modal-contact').classList.remove('hidden');
-            setTimeout(() => document.getElementById('task-input').focus(), 100);
+            // 游標先放在早修任務；已經點到別格開始打字的就不要搶走（不然字會跑到早修任務）
+            setTimeout(() => {
+                const a = document.activeElement;
+                if (!(a && document.getElementById('modal-contact').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) document.getElementById('task-input').focus();
+            }, 100);
         }
 
         // 編輯視窗換成某一天的聯絡簿（還沒寫就空白）
