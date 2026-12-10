@@ -199,3 +199,30 @@ test('家長用個別連結查到的進度會跟著看板同步（老師登記�
     await expect(parent.locator('#parent-child-name')).toContainText('5 號');
     await expect(parent.locator('#parent-last-code')).toBeHidden();
 });
+
+test('家長在電腦上看：查詢一欄、聯絡簿一欄、缺交一欄、訂正一欄；手機還是由上往下', async ({ browser }) => {
+    const cloud = createCloud();
+    const teacher = await openDevice(browser, cloud);
+    await teacher.evaluate(() => { startTeacherSession(); applyRoleUI('teacher'); });
+    const code = await teacher.evaluate(() => state.students.find((s) => s.id === 5).parentCode);
+    await teacher.evaluate(() => {
+        setStudentStatus(state.slots[0].assignment, 5, 'missing');
+        setStudentStatus(state.slots[1].assignment, 5, false);
+        setStudentStatus(state.slots[2].assignment, 5, false);
+        syncStateToCloud(true);
+    });
+    await expect.poll(() => cloud.view(code)?.items?.filter((i) => !i.finished).length, { timeout: 20000 }).toBe(3);
+    const wide = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 1366, height: 768 } });
+    await expect(wide.locator('#parent-col-missing')).toHaveText('缺交（1）', { timeout: 20000 });
+    await expect(wide.locator('#parent-col-fix')).toHaveText('需要訂正（2）');
+    const box = (sel) => wide.locator(sel).first().boundingBox();
+    const missing = await box('#parent-assignment-list > .pg-missing');
+    const fix = await box('#parent-assignment-list > .pg-fix');
+    const summary = await box('#parent-summary');
+    expect(missing.x).toBeGreaterThan(summary.x + summary.width);
+    expect(fix.x).toBeGreaterThan(missing.x + missing.width - 1);
+    const phone = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
+    await expect(phone.locator('#parent-pending-title')).toBeVisible({ timeout: 20000 });
+    await expect(phone.locator('#parent-col-missing')).toBeHidden();
+    expect(wide.errors).toEqual([]);
+});
