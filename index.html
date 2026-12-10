@@ -2569,6 +2569,9 @@
                 <label for="contact-input" class="text-base font-black text-emerald-800 mt-1">聯絡簿內容 <span class="text-sm font-bold text-slate-400">例如「國習 P.48」「帶水彩」</span></label>
                 <textarea id="contact-input" oninput="contactAutoPage(event)" oncompositionend="contactAutoPage(event)" rows="6" class="flex-shrink-0 w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2 text-lg font-black text-slate-800 focus:outline-none focus:border-amber-400 leading-relaxed"></textarea>
                 <p id="contact-page-hint" class="text-xs font-bold text-slate-400"></p>
+                <!-- 跟前幾天的聯絡簿比對：一模一樣的作業、頁數重疊的作業（多半是打錯） -->
+                <p id="contact-expect" class="hidden text-sm font-black text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5"></p>
+                <div id="contact-repeat-warning" class="hidden text-sm font-black text-rose-700 bg-rose-50 border-2 border-rose-200 rounded-xl px-3 py-2"></div>
                 <p id="contact-fixed-hint" class="text-sm font-black text-sky-700"></p>
                 <!-- 每週固定的作業：那天的聯絡簿自動加在最後 -->
                 <details id="contact-fixed" class="mt-1 bg-sky-50 border-2 border-sky-100 rounded-xl px-3 py-2">
@@ -6165,7 +6168,7 @@
         // 數學作業：打「數習」「數練」「八格卷」就接著上次寫到的地方先填好，老師可以改
         function contactAutoPage(e) {
             const box = document.getElementById('contact-input');
-            if (e && (e.isComposing || String(e.inputType || '').startsWith('delete'))) { saveContactDraft(); return; }
+            if (e && (e.isComposing || String(e.inputType || '').startsWith('delete'))) { renderContactRepeats(); saveContactDraft(); return; }
             const pos = box.selectionStart;
             if (pos === box.selectionEnd) {
                 const before = box.value.slice(0, pos);
@@ -6174,8 +6177,99 @@
                 const text = ['數習', '數練', '八格卷'].includes(word) && !rest.trim() ? mathAutoText((window.state.daily || defaultDaily()).contact, word) : '';
                 if (text) box.setRangeText(text, pos, pos, 'end');
             }
+            renderContactRepeats();
             saveContactDraft();
         }
+        // ---- 跟前幾天的聯絡簿比對（打完聯絡簿幫忙檢查有沒有打錯）----
+        // 一模一樣的作業前幾天已經出過，或同一本的頁數跟前幾天重疊（例如前天「數習P.38–40」、今天又打「數習P.40–42」）
+        const pageRangeOf = line => {
+            const m = squash(line).match(/^(.+?)[Pp]\.?(\d+)(?:[-–~～][Pp]?\.?(\d+))?$/);
+            return m ? { book: m[1], from: Number(m[2]), to: Number(m[3] || m[2]) } : null;
+        };
+        function contactRepeats(c, date, lines) {
+            if (!isDateKey(date)) return [];
+            const history = c.history || {};
+            // 前 3 個上課日（例如週一比對上週三、四、五）
+            let from = fromDateKey(date);
+            for (let i = 0; i < 3; i++) from = previousSchoolDay(from);
+            const fromKey = toDateInputValue(from);
+            const prior = Object.keys(history).filter(k => k < date && k >= fromKey).sort();
+            const out = [];
+            lines.forEach(line => {
+                if (!line.trim() || isContactNote(line)) return;
+                const key = squash(line);
+                const range = pageRangeOf(line);
+                for (const k of [...prior].reverse()) {
+                    const hit = (history[k] || []).find(t => !isContactNote(t) && squash(t) === key);
+                    if (hit) { out.push({ line: contactClean(line), date: k, why: 'same' }); return; }
+                    const overlap = range && (history[k] || []).find(t => {
+                        const r = pageRangeOf(t);
+                        return r && r.book === range.book && r.from <= range.to && range.from <= r.to;
+                    });
+                    if (overlap) { out.push({ line: contactClean(line), date: k, why: 'pages', old: contactClean(overlap) }); return; }
+                }
+            });
+            return out;
+        }
+        // 照紀錄這天應該是第幾頁、第幾回：數習、數練、八格卷，和固定作業裡有 # 號碼的（閱讀、品德學習單）
+        // 還沒有紀錄的、這天或之後已經有紀錄的（例如回頭改前幾天的）都不比對，免得誤報
+        function contactExpectations(c, date) {
+            if (!isDateKey(date)) return [];
+            const pr = c.progress || {};
+            const out = [];
+            if (pr.shuxi && pr.shuxi.date < date) {
+                const p = nextShuxiStart(c);
+                if (p) out.push({ label: '數習', want: `P.${p} 起`, belongs: l => l.startsWith('數習'), ok: l => (pageRangeOf(l) || {}).from === p });
+            }
+            if (pr.shulian && pr.shulian.date < date) {
+                const r = nextShulianRange(c);
+                if (r) out.push({ label: '數練', want: pageRange(r.start, r.end), belongs: l => l.startsWith('數練'), ok: l => (pageRangeOf(l) || {}).from === r.start });
+            }
+            if (pr.bage && pr.bage.date < date) {
+                const b = nextBage(c);
+                if (b) out.push({ label: '八格卷', want: `${b.u}-${b.s}`, belongs: l => l.startsWith('八格卷'), ok: l => l.startsWith(`八格卷${b.u}-${b.s}`) });
+            }
+            const fixed = (c.fixed || {})[fromDateKey(date).getDay()] || [];
+            const seen = new Set();
+            fixed.forEach(t => {
+                const m = t.match(FIXED_NUM_RE);
+                if (!m) return;
+                const prefix = fixedPrefix(t);
+                const used = (c.fixedUsed || {})[prefix];
+                if (seen.has(prefix) || (used && used.date > date)) return;
+                seen.add(prefix);
+                const head = squash(expandFixedVars(c, t.split('#')[0], date));
+                const n = used && used.date === date ? used.n : Number(m[1]);
+                out.push({ label: head, want: `${head}${n}`, belongs: l => l.startsWith(head) && /^\d/.test(l.slice(head.length)), ok: l => Number(l.slice(head.length).match(/^\d+/)[0]) === n });
+            });
+            return out;
+        }
+        function renderContactRepeats() {
+            const box = document.getElementById('contact-repeat-warning');
+            const date = document.getElementById('contact-for-date').value;
+            const lines = document.getElementById('contact-input').value.split('\n');
+            const c = (window.state.daily || defaultDaily()).contact;
+            const repeats = contactRepeats(c, date, lines);
+            // 照紀錄應該是第幾頁、第幾回：列出來給老師對，打的跟紀錄不一樣就提醒
+            const expects = contactExpectations(c, date);
+            const expectBox = document.getElementById('contact-expect');
+            expectBox.classList.toggle('hidden', !expects.length);
+            expectBox.textContent = expects.length ? `📋 照紀錄，這天應該是：${expects.map(e => e.label === '數習' || e.label === '數練' || e.label === '八格卷' ? `${e.label} ${e.want}` : e.want).join('・')}` : '';
+            lines.forEach(line => {
+                const l = squash(line);
+                if (!l || isContactNote(line)) return;
+                const e = expects.find(x => x.belongs(l));
+                if (e && !e.ok(l) && !repeats.some(r => r.line === contactClean(line))) repeats.push({ line: contactClean(line), why: 'expect', want: e.label === '數習' || e.label === '數練' || e.label === '八格卷' ? `${e.label} ${e.want}` : e.want });
+            });
+            box.classList.toggle('hidden', !repeats.length);
+            box.innerHTML = repeats.length ? `⚠️ 請確認是不是打錯了：<ul class="list-disc pl-5 mt-0.5">${repeats.map(r => r.why === 'same'
+                ? `<li>「${escapeHtml(r.line)}」${shortDate(r.date)} 已經出過</li>`
+                : r.why === 'pages' ? `<li>「${escapeHtml(r.line)}」頁數和 ${shortDate(r.date)} 的「${escapeHtml(r.old)}」重疊</li>`
+                : `<li>「${escapeHtml(r.line)}」照紀錄應該是「${escapeHtml(r.want)}」</li>`).join('')}</ul>` : '';
+            box.dataset.key = repeats.map(r => `${r.line}|${r.why}`).join(';');
+            return repeats;
+        }
+
         function fillContactPageHint() {
             const parts = mathProgressHint((window.state.daily || defaultDaily()).contact);
             document.getElementById('contact-page-hint').textContent = parts.length ? `📐 ${parts.join('・')}（打「數習」「數練」「八格卷」會自動接下去）` : '';
@@ -6343,6 +6437,7 @@
             // 還沒存過的那天才自動帶入固定作業；存過的照存的內容（老師刪掉的不會再出現）
             contactPrefilledAutos = new Set();
             applyContactFixed(!history[date]);
+            renderContactRepeats();
             const cur = contactAssignDate(now);
             document.getElementById('contact-date-hint').textContent = date === cur
                 ? (now.getHours() >= CONTACT_NEXT_DAY_HOUR ? '下午 3 點後寫的算下一個上課日的作業。' : '今天的作業。') + '可以改日期先打好之後幾天的。'
@@ -6389,6 +6484,17 @@
                 return;
             }
             const items = lines('contact-input');
+            // 跟前幾天重複或頁數重疊：先提醒，老師確認沒問題再按一次儲存
+            const repeats = renderContactRepeats();
+            const warnBox = document.getElementById('contact-repeat-warning');
+            if (repeats.length && warnBox.dataset.confirmed !== warnBox.dataset.key) {
+                warnBox.dataset.confirmed = warnBox.dataset.key;
+                window.soundEffect.playAlert();
+                warnBox.scrollIntoView({ block: 'nearest' });
+                showToast('有幾項跟前幾天一樣或頁數重疊，確認沒問題再按一次「儲存」', false);
+                return;
+            }
+            warnBox.dataset.confirmed = '';
             const history = { ...(d.contact.history || {}), [forDate]: items };
             if (items.length === 0 && forDate !== cur) delete history[forDate];
             // 已經出過的只留近三天；先打好的留著
@@ -7559,6 +7665,7 @@
                     '<b>🔁 每週固定作業</b>：在「✏️ 編輯」最下面打開，週一到週五各一格（例如週二填「完成書法作業」，多項用「、」分開）。打那天的聯絡簿時會<b>自動帶入</b>（那天存過以後，刪掉的就不會再帶回來），可以直接改（例如「英」改成「英U3句子」），那天不用就刪掉。數字前加「<b>#</b>」（例如「品德學習單#4」），那天聯絡簿有用到，下次號碼<b>自動加 1</b>；那週沒發、刪掉了就不加；同名的（例如週三、週五的「閱讀#」）共用一組號碼。',
                     '<b>📖 本週國語課次</b>：在「🔁 每週固定作業」裡設定，每週一照「國習起始頁」表自動換下一課（L12 的下一週是「閱讀階梯二」；考試週、放假就改回來）。固定作業裡寫 <b>{L}</b> 會變成「L9」、<b>{L-1}</b> 是上一週的課次（「考國{L-1}」→ 考國L8）、<b>{甲乙}</b> 單數課是「甲」雙數課是「乙」（閱讀階梯那週空著）、<b>{國習頁}</b> 會變成「P.70–71」（每課起始頁在「📚 課本進度設定」）。按「📋 套用國語作業範本」可以一次填好。',
                     '<b>📐 數學預填</b>：打「數習」會接上次寫到的下一頁「P.60–」；打「數練」會排好 2 頁（不跨單元，最後只剩 1 頁就併成 3 頁）；打「八格卷」會接下一小節（5-3 之後是 6-1）。進入新單元第一天自動帶入「前測卷」，數習和八格卷都寫完的單元自動帶入「後測卷」，不要就刪掉。單元頁碼、八格卷小節數和目前寫到哪，在「設定後台 → 📚 課本進度設定」改。',
+                    '<b>✅ 打完幫忙檢查</b>：編輯聯絡簿時會列出「照紀錄，這天應該是」第幾頁、第幾回（數習、數練、八格卷、閱讀、品德學習單）；跟前 3 個上課日一模一樣的作業、同一本頁數重疊的、頁數或號碼跟紀錄對不上的，都會用紅字提醒。第一次按儲存會先停下來給你看，確認沒問題再按一次就存。',
                     '<b>🔔 提醒事項</b>：在「✏️ 編輯」最下面新增，填內容、日期、提前幾天；到了就自動加在聯絡簿最後，勾「倒數」會寫成「畢旅倒數3天」。',
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
                     '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
