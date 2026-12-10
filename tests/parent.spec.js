@@ -12,7 +12,7 @@ test('家長頁只讀自己孩子的摘要，不讀整班看板', async ({ brows
     const parent = await openDevice(browser, cloud, { query: '?p=' + code.toLowerCase(), viewport: { width: 390, height: 700 } });
     await expect(parent.locator('#parent-child-name')).toContainText('5 號');
     await expect(parent.locator('#parent-status-title')).toContainText('1 項', { timeout: 15000 });
-    await expect(parent.locator('#parent-assignment-list > div')).toHaveCount(1);
+    await expect(parent.locator('#parent-assignment-list .pg-card')).toHaveCount(1);
     expect(parent.reads.some((p) => p.includes('checkpoint_boards'))).toBe(false);
     expect(parent.reads.every((p) => p.endsWith(code))).toBe(true);
     expect(JSON.stringify(cloud.view(code))).not.toContain('teacherPin');
@@ -216,8 +216,8 @@ test('家長在電腦上看：查詢一欄、聯絡簿一欄、缺交一欄、�
     await expect(wide.locator('#parent-col-missing')).toHaveText('缺交（1）', { timeout: 20000 });
     await expect(wide.locator('#parent-col-fix')).toHaveText('需要訂正（2）');
     const box = (sel) => wide.locator(sel).first().boundingBox();
-    const missing = await box('#parent-assignment-list > .pg-missing');
-    const fix = await box('#parent-assignment-list > .pg-fix');
+    const missing = await box('#parent-assignment-list .pg-missing');
+    const fix = await box('#parent-assignment-list .pg-fix');
     const summary = await box('#parent-summary');
     expect(missing.x).toBeGreaterThan(summary.x + summary.width);
     expect(fix.x).toBeGreaterThan(missing.x + missing.width - 1);

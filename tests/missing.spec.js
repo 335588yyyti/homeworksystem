@@ -95,7 +95,7 @@ test('未訂正名單標出缺交；家長頁把缺交和待訂正分開列', as
     const parent = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
     await expect(parent.locator('#parent-status-title')).toContainText('缺交 1 項、待訂正 1 項', { timeout: 20000 });
     await expect(parent.locator('#parent-pending-title')).toContainText('缺交');
-    const items = parent.locator('#parent-assignment-list > div');
+    const items = parent.locator('#parent-assignment-list .pg-card');
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText('缺交');
     await expect(items.nth(0)).toContainText('國作');
