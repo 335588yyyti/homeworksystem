@@ -6,7 +6,7 @@
     <title>下課檢查站 🎒 作業與成績訂正追蹤系統</title>
     <!-- Tailwind CSS（事先編譯，來源設定見 tailwind.config.js；修改 class 後執行 npm run build:css） -->
     <!-- v= 是樣式檔內容的雜湊，npm run build:css 會自動更新，避免瀏覽器沿用舊的樣式檔讓版面跑掉 -->
-    <link href="assets/tailwind.css?v=095980da" rel="stylesheet">
+    <link href="assets/tailwind.css?v=12800229" rel="stylesheet">
     <link rel="apple-touch-icon" href="assets/icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <meta name="apple-mobile-web-app-title" content="下課檢查站">
@@ -2020,6 +2020,14 @@
                 </div>
                 <div id="parent-arrive" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 hidden"></div>
                 <div id="parent-brush" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2"></div>
+                <!-- 聯絡簿：最近 3 天，點日期切換 -->
+                <div id="parent-contact" class="hidden rounded-2xl px-3 py-2.5 bg-amber-50 border-2 border-amber-200">
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                        <span class="text-base font-black text-amber-900 mr-1">📒 聯絡簿</span>
+                        <div id="parent-contact-days" class="flex flex-wrap gap-1"></div>
+                    </div>
+                    <ol id="parent-contact-list" class="space-y-0.5 max-h-56 overflow-y-auto"></ol>
+                </div>
 
                 <!-- 只列出需要訂正的作業；全部完成時整段隱藏 -->
                 <div id="parent-pending-section" class="hidden">
@@ -3096,15 +3104,32 @@
                     missing: isMissing(a, student.id),
                     onBoard: onBoard.has(a)
                 })),
-                // 今天完成潔牙時記下日期；家長頁和自己手機的日期相同才顯示「已完成」
-                ...(isBrushEnabled() ? { brushed: isBrushedToday(student.id) ? todayKey() : '' } : {}),
-                // 今天幾點到教室（例如「2026-10-22 07:45」、遲到加「遲到」、請假寫「請假」）
-                ...(isMorningEnabled() ? { arrived: arrivedText(student.id) } : {})
+                // 今日潔牙和到教室時間放在同一欄 today（家長查詢資料最多 6 欄）
+                ...(isBrushEnabled() || isMorningEnabled() ? { today: {
+                    // 今天完成潔牙時記下日期；家長頁和自己手機的日期相同才顯示「已完成」
+                    ...(isBrushEnabled() ? { brushed: isBrushedToday(student.id) ? todayKey() : '' } : {}),
+                    // 今天幾點到教室（例如「2026-10-22 07:45」、遲到加「遲到」、請假寫「請假」）
+                    ...(isMorningEnabled() ? { arrived: arrivedText(student.id) } : {})
+                } } : {}),
+                // 聯絡簿：最近幾天的內容（全班一樣），家長頁顯示最近 3 天
+                ...(parentContactDays ? { contact: parentContactDays } : {})
             };
+        }
+        // 給家長看的聯絡簿：已經出過的最近 3 天，加上明天先打好的那份（下午 3 點後家長頁自己換過去）
+        let parentContactDays = null;
+        function buildParentContactDays() {
+            if (!isMorningEnabled()) return null;
+            const c = (window.state.daily || defaultDaily()).contact;
+            const history = c.history || {};
+            const limit = toDateInputValue(nextSchoolDay(new Date()));
+            const keys = Object.keys(history).filter(k => k <= limit && (history[k] || []).length).sort().slice(-4);
+            if (!keys.length) return null;
+            return keys.map(k => ({ date: k, items: [...history[k], ...reminderItems(c, k)].map(t => String(t).slice(0, 80)).slice(0, 20) }));
         }
 
         window.buildParentViews = function() {
             ensureParentCodes();
+            parentContactDays = buildParentContactDays();
             const views = {};
             window.state.students.forEach(st => {
                 views[st.parentCode] = buildParentView(st);
@@ -5055,21 +5080,23 @@
                 });
             }
 
+            // 新格式放在 today 裡；舊格式（還沒更新的看板）直接放在外面
+            const today = view.today && typeof view.today === 'object' ? view.today : view;
             const brushEl = document.getElementById('parent-brush');
-            const brushed = view.brushed === todayKey();
+            const brushed = today.brushed === todayKey();
             brushEl.className = `rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 ${brushed ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`;
-            brushEl.classList.toggle('hidden', typeof view.brushed !== 'string');
+            brushEl.classList.toggle('hidden', typeof today.brushed !== 'string');
             brushEl.innerHTML = brushed ? '🦷 今日潔牙：已完成 ✨' : '🦷 今日潔牙：還沒登記';
 
             // 到教室時間：日期是今天才顯示，前一天的紀錄當作還沒打卡
             const arriveEl = document.getElementById('parent-arrive');
             // 格式「日期 遲到時間 狀態」；老師每天到了遲到時間才統一更新，之前顯示「幾點後更新」
-            const [arriveDate, arriveDeadline = '', arriveStatus] = typeof view.arrived === 'string' ? view.arrived.split(' ') : [];
+            const [arriveDate, arriveDeadline = '', arriveStatus] = typeof today.arrived === 'string' ? today.arrived.split(' ') : [];
             const arrivedToday = arriveDate === todayKey();
             const arriveTimeOk = arrivedToday && /^\d{2}:\d{2}$/.test(arriveStatus || '');
             const arriveLate = arriveTimeOk && arriveStatus > arriveDeadline;
-            arriveEl.classList.toggle('hidden', typeof view.arrived !== 'string');
-            arriveEl.classList.toggle('flex', typeof view.arrived === 'string');
+            arriveEl.classList.toggle('hidden', typeof today.arrived !== 'string');
+            arriveEl.classList.toggle('flex', typeof today.arrived === 'string');
             arriveEl.className = arriveEl.className.replace(/ (bg|border|text)-(emerald|orange|slate)-\d+/g, '')
                 + (!arriveTimeOk ? ' bg-slate-50 border-slate-200 text-slate-500' : arriveLate ? ' bg-orange-50 border-orange-200 text-orange-700' : ' bg-emerald-50 border-emerald-200 text-emerald-700');
             arriveEl.innerHTML = !arrivedToday ? `🏫 今日到教室：${/^\d{2}:\d{2}$/.test(arriveDeadline) ? `${Number(arriveDeadline.slice(0, 2))}:${arriveDeadline.slice(3)} 後更新` : '老師還沒更新'}`
@@ -5077,8 +5104,34 @@
                 : !arriveTimeOk ? '🏫 今日到教室：沒有打卡'
                 : `🏫 今日到教室：${escapeHtml(arriveStatus)}${arriveLate ? '（遲到）' : ' ✨'}`;
 
+            renderParentContact(view.contact);
+
             const updatedEl = document.getElementById('parent-updated-at');
             updatedEl.textContent = view.updatedAt ? `最後更新：${new Date(view.updatedAt).toLocaleString('zh-TW')}（資料會自動更新）` : '';
+        }
+
+        // 家長頁的聯絡簿：最近 3 天，可以點日期切換；下午 3 點後換成下一個上課日那份（跟教室畫面一樣）
+        let parentContactPick = '';
+        let parentContactData = null;
+        function renderParentContact(data) {
+            parentContactData = data;
+            const box = document.getElementById('parent-contact');
+            const days = Array.isArray(data) ? data.filter(d => d && isDateKey(d.date) && Array.isArray(d.items) && d.date <= contactAssignDate(new Date())).slice(-3) : [];
+            box.classList.toggle('hidden', !days.length);
+            if (!days.length) return;
+            const shown = days.find(d => d.date === parentContactPick) || days[days.length - 1];
+            const wd = key => WEEKDAY_NAMES[fromDateKey(key).getDay()];
+            const items = shown.items.map(String);
+            const nums = contactNumbers(items);
+            document.getElementById('parent-contact-days').innerHTML = days.map(d =>
+                `<button type="button" data-date="${d.date}" onclick="pickParentContact(this.dataset.date)" class="px-2 py-1 rounded-lg text-[13px] font-black whitespace-nowrap ${d === shown ? 'bg-amber-400 text-slate-900' : 'bg-white/70 text-amber-900 hover:bg-white'}">${shortDate(d.date)}（${wd(d.date)}）</button>`).join('');
+            document.getElementById('parent-contact-list').innerHTML = items.map((t, i) => nums[i] === null
+                ? `<li class="flex gap-1.5 text-[15px] font-bold text-slate-500"><span class="w-6 flex-shrink-0 text-right text-amber-500">${isContactOptional(t) ? '▲' : ''}</span><span class="break-all">${escapeHtml(contactClean(t))}</span></li>`
+                : `<li class="flex gap-1.5 text-base font-black text-slate-800"><span class="w-6 flex-shrink-0 text-right text-amber-600">${nums[i]}.</span><span class="break-all">${escapeHtml(contactClean(t))}</span></li>`).join('');
+        }
+        function pickParentContact(date) {
+            parentContactPick = date;
+            renderParentContact(parentContactData);
         }
 
         // 家長查詢頁：隱藏看板與教師功能，自動帶入網址或上次的查詢碼
@@ -7669,7 +7722,7 @@
                     '<b>🔔 提醒事項</b>：在「✏️ 編輯」最下面新增，填內容、日期、提前幾天；到了就自動加在聯絡簿最後，勾「倒數」會寫成「畢旅倒數3天」。',
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
                     '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
-                    '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。聯絡簿不會給家長看。'
+                    '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）。'
                 ]),
                 page('📝', '考試', [
                     '在「設定後台」打開「<b>📝 開啟考試</b>」，上方多一個「考試」分頁；不用時關掉就看不到。',
