@@ -6,7 +6,7 @@
     <title>下課檢查站 🎒 作業與成績訂正追蹤系統</title>
     <!-- Tailwind CSS（事先編譯，來源設定見 tailwind.config.js；修改 class 後執行 npm run build:css） -->
     <!-- v= 是樣式檔內容的雜湊，npm run build:css 會自動更新，避免瀏覽器沿用舊的樣式檔讓版面跑掉 -->
-    <link href="assets/tailwind.css?v=12800229" rel="stylesheet">
+    <link href="assets/tailwind.css?v=39e9d418" rel="stylesheet">
     <link rel="apple-touch-icon" href="assets/icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <meta name="apple-mobile-web-app-title" content="下課檢查站">
@@ -304,10 +304,12 @@
         body:not(.parent-mode) #parent-tab-empty { display: none !important; }
         /* 家長查詢頁在電腦上：查詢和今日狀態一欄、聯絡簿一欄、缺交一欄、訂正一欄，不用一直往下捲 */
         .parent-col-head { display: none; }
+        #parent-side { display: contents; }
+        #parent-side > * { margin-top: 0.75rem; }
         @media (min-width: 1024px) {
             body.parent-mode #parent-tab-empty { display: none !important; }
             body.parent-mode #view-parent.parent-wide { max-width: 1500px; }
-            /* 四欄：第一欄查詢、孩子的狀況、今日到校、潔牙、聯絡簿；第二欄缺交；第三欄需要訂正；第四欄缺的成績 */
+            /* 四欄：第一欄查詢、孩子的狀況、今日到校、潔牙、聯絡簿；第二欄缺交；第三欄需要訂正；第四欄近期重要日期＋缺的成績 */
             body.parent-mode #view-parent.parent-wide .parent-card {
                 display: grid;
                 grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -320,10 +322,16 @@
             body.parent-mode #view-parent.parent-wide #parent-result-box:not(.hidden) { display: contents; }
             body.parent-mode #view-parent.parent-wide #parent-result-box > * { margin-top: 0; grid-column: 1; }
             body.parent-mode #view-parent.parent-wide #parent-contact-list { max-height: none; }
+            /* 第一欄東西多：說明文字收起來、間距小一點，盡量不用捲 */
+            body.parent-mode #view-parent.parent-wide #parent-intro { display: none; }
+            body.parent-mode #view-parent.parent-wide .parent-card { row-gap: 0.5rem; padding-top: 0.75rem; padding-bottom: 0.75rem; }
+            body.parent-mode #view-parent.parent-wide #parent-events-list { flex-direction: column; align-items: flex-start; }
             body.parent-mode #view-parent.parent-wide #parent-pending-section { grid-column: 2 / span 2; grid-row: 1 / span 12; }
-            body.parent-mode #view-parent.parent-wide #parent-grades { grid-column: 4; grid-row: 1 / span 12; }
-            /* 還沒有成績資料時：缺交和訂正兩欄放寬到右邊 */
-            body.parent-mode #view-parent.parent-wide .parent-card:has(#parent-grades.hidden) #parent-pending-section { grid-column: 2 / span 3; }
+            /* 第四欄：近期重要日期在上、缺的成績在下（第一欄才放得下聯絡簿） */
+            body.parent-mode #view-parent.parent-wide #parent-result-box > #parent-side { grid-column: 4; grid-row: 1 / span 12; display: flex; flex-direction: column; gap: 0.75rem; }
+            body.parent-mode #view-parent.parent-wide #parent-side > * { margin-top: 0; }
+            /* 第四欄沒東西時：缺交和訂正兩欄放寬到右邊 */
+            body.parent-mode #view-parent.parent-wide .parent-card:has(#parent-grades.hidden):has(#parent-events.hidden) #parent-pending-section { grid-column: 2 / span 3; }
             /* 缺交和訂正分兩欄：每張卡片固定放在自己那一欄，由上往下排 */
             body.parent-mode #view-parent.parent-wide #parent-pending-title { display: none; }
             body.parent-mode #view-parent.parent-wide .parent-col-head { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; margin-bottom: 0.375rem; }
@@ -805,6 +813,23 @@
 
         window.queueParentViewDelete = function(code) {
             if (code) pendingParentViewDeletes.add(code);
+        };
+
+        // 家長已讀：另外存一份（查詢碼前面加 R），老師重新上傳家長資料時不會蓋掉
+        const seenRef = code => parentViewRef(('R' + code).slice(0, 8));
+        window.writeParentSeen = async function(code, owner) {
+            const ready = await window.firebaseReady;
+            if (!ready || !db) return false;
+            const now = new Date();
+            const stamp = `${todayKey()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            await setDoc(seenRef(code), { owner: owner || '', seen: stamp, updatedAt: Date.now() });
+            return stamp;
+        };
+        window.readParentSeen = async function(codes) {
+            const ready = await window.firebaseReady;
+            if (!ready || !db) return null;
+            const snaps = await Promise.all(codes.map(code => getDoc(seenRef(code)).catch(() => null)));
+            return Object.fromEntries(codes.map((code, i) => [code, snaps[i] && snaps[i].exists() ? snaps[i].data() : null]));
         };
 
         // 家長端：即時監看某個查詢碼的摘要。回傳取消監看的函式；無法連線時回傳 null
@@ -2058,9 +2083,24 @@
                             <span id="parent-progress-percent" class="text-3xl font-black">100%</span>
                         </div>
                     </div>
+                    <!-- 家長已讀：按一下讓老師知道有看過 -->
+                    <button type="button" id="parent-seen-btn" onclick="markParentSeen()" class="hidden"></button>
                 </div>
                 <div id="parent-arrive" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 hidden"></div>
                 <div id="parent-brush" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2"></div>
+                <!-- 電腦上的第四欄（近期重要日期＋缺的成績）；手機上這層不存在，照原本順序排 -->
+                <div id="parent-side">
+                    <!-- 近期重要日期（全班一樣）：倒數顯示 -->
+                    <div id="parent-events" class="hidden rounded-2xl px-3 py-2 bg-violet-50 border-2 border-violet-200">
+                        <div class="text-sm font-black text-violet-800 mb-1">📅 近期重要日期</div>
+                        <div id="parent-events-list" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                    <!-- 缺的成績（之後連動成績表；電腦上放在第四欄） -->
+                    <div id="parent-grades" class="hidden rounded-2xl px-3 py-2.5 bg-sky-50 border-2 border-sky-200">
+                        <h6 class="text-sm font-black text-sky-800 mb-1.5">缺的成績</h6>
+                        <div id="parent-grades-list" class="flex flex-col gap-1.5"></div>
+                    </div>
+                </div>
                 <!-- 手機：分頁按鈕（聯絡簿｜缺交｜訂正｜成績），點哪個就只顯示那一塊 -->
                 <div id="parent-tabs" class="hidden gap-1 bg-slate-100 rounded-2xl p-1">
                     <button type="button" id="parent-tab-contact" onclick="setParentTab('contact')" class="flex-1 px-1 py-1.5 rounded-xl text-[15px] font-black whitespace-nowrap">📒 聯絡簿</button>
@@ -2088,11 +2128,6 @@
                     <div id="parent-assignment-list" class="grid grid-cols-2 gap-2">
                         <!-- 動態細目 -->
                     </div>
-                </div>
-                <!-- 缺的成績（之後連動成績表；電腦上放在第四欄） -->
-                <div id="parent-grades" class="hidden rounded-2xl px-3 py-2.5 bg-sky-50 border-2 border-sky-200">
-                    <h6 class="text-sm font-black text-sky-800 mb-1.5">缺的成績</h6>
-                    <div id="parent-grades-list" class="flex flex-col gap-1.5"></div>
                 </div>
                 <p id="parent-updated-at" class="text-[14px] text-slate-400 text-center"></p>
                 <!-- 家長：加到手機主畫面，之後像 App 一樣點圖示就能查 -->
@@ -2381,10 +2416,13 @@
                             <button onclick="resetAllStudentsToGreen()" class="sm:col-span-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1">
                                 <i class="fa-solid fa-check-double hidden 2xl:inline"></i> 全班訂正歸零
                             </button>
-                            <button onclick="regenerateAllParentCodes()" class="sm:col-span-3 bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1" title="全班重新產生查詢碼，舊的全部失效">
+                            <button onclick="regenerateAllParentCodes()" class="sm:col-span-2 bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1" title="全班重新產生查詢碼，舊的全部失效">
                                 <i class="fa-solid fa-rotate hidden 2xl:inline"></i> 全部連結重新產生
                             </button>
-                            <button onclick="quickGenerateStudents(28)" class="col-span-2 sm:col-span-3 bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1">
+                            <button onclick="openParentSeen()" id="parent-seen-open" class="sm:col-span-2 bg-violet-50 text-violet-700 hover:bg-violet-100 border border-violet-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1" title="看哪些家長最近按過「我看過了」">
+                                👀 家長已讀情況
+                            </button>
+                            <button onclick="quickGenerateStudents(28)" class="col-span-2 sm:col-span-2 bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1">
                                 全班人數重設為28人
                             </button>
                         </div>
@@ -2714,6 +2752,20 @@
                 <button onclick="closeBooksSettings()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-base transition-all">取消</button>
                 <button id="books-save" onclick="saveBooksSettings()" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-black py-2.5 rounded-xl text-base transition-all">儲存</button>
             </div>
+        </div>
+    </div>
+
+    <!-- 家長已讀情況：每位同學的家長最近一次按「我看過了」 -->
+    <div id="modal-parent-seen" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden" onclick="if (event.target === this) closeParentSeen()">
+        <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 w-full max-w-lg board-shadow flex flex-col max-h-full">
+            <div class="text-center mb-3">
+                <div class="text-3xl mb-1">👀</div>
+                <h4 class="text-xl font-black text-slate-800">家長已讀情況</h4>
+                <p class="text-sm text-slate-500 mt-0.5">家長在查詢頁按「我看過了」的最近時間；超過 3 天沒看的標紅色</p>
+            </div>
+            <p id="parent-seen-summary" class="text-base font-black text-slate-700 mb-2"></p>
+            <div id="parent-seen-list" class="overflow-y-auto min-h-0 grid grid-cols-2 sm:grid-cols-3 gap-1.5"></div>
+            <button onclick="closeParentSeen()" class="mt-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-base transition-all">關閉</button>
         </div>
     </div>
 
@@ -3181,8 +3233,14 @@
             const history = c.history || {};
             const limit = toDateInputValue(nextSchoolDay(new Date()));
             const keys = Object.keys(history).filter(k => k <= limit && (history[k] || []).length).sort().slice(-4);
-            if (!keys.length) return null;
-            return keys.map(k => ({ date: k, items: [...history[k], ...reminderItems(c, k)].map(t => String(t).slice(0, 80)).slice(0, 20) }));
+            // 近期重要日期：提醒事項裡還沒到的（全班一樣），家長頁倒數顯示
+            const events = (c.reminders || []).filter(r => r.date >= todayKey()).sort((a, b) => a.date.localeCompare(b.date))
+                .slice(0, 8).map(r => ({ text: r.text, date: r.date }));
+            if (!keys.length && !events.length) return null;
+            return {
+                days: keys.map(k => ({ date: k, items: [...history[k], ...reminderItems(c, k)].map(t => String(t).slice(0, 80)).slice(0, 20) })),
+                events
+            };
         }
 
         window.buildParentViews = function() {
@@ -5089,6 +5147,9 @@
             return [...groups.values()];
         }
 
+        // 回條、繳費、同意書這類要家長配合的：家長頁標「未交」，排在最前面
+        const isNoticeItem = name => /回條|繳費|費用|同意書|調查表/.test(splitAssignment(String(name || '')).base);
+
         function renderParentView(view) {
             const items = Array.isArray(view.items) ? view.items : [];
             const pending = items.filter(item => !item.finished);
@@ -5105,7 +5166,8 @@
             const list = document.getElementById('parent-assignment-list');
             list.innerHTML = '';
 
-            // 缺交和待訂正分開：缺交先列
+            // 缺交和待訂正分開：缺交先列；回條、繳費這類一律算「未交」，排在缺交最前面
+            pending.forEach(item => { if (isNoticeItem(item.name)) item.missing = true; });
             const missing = pending.filter(item => item.missing);
             const toFix = pending.filter(item => !item.missing);
             const unsigned = missing.filter(item => isSignItem(item.name)).length;
@@ -5130,13 +5192,15 @@
                 cols.fix.className = 'pg-col pg-col-fix contents';
                 list.append(cols.missing, cols.fix);
                 // 同一本作業的不同次（例如國習 10/15、10/16）放在同一格，日期頁數列在下面
-                [...groupByBase(missing).map(g => ({ ...g, missing: true })), ...groupByBase(toFix)].forEach(group => {
+                const noticeFirst = [...groupByBase(missing.filter(i => isNoticeItem(i.name))).map(g => ({ ...g, notice: true })), ...groupByBase(missing.filter(i => !isNoticeItem(i.name)))];
+                [...noticeFirst.map(g => ({ ...g, missing: true })), ...groupByBase(toFix)].forEach(group => {
                     const itemDiv = document.createElement('div');
                     const hasDetail = group.items.some(i => i.detail);
                     // 名稱不截斷：空間不夠時「看板中」標籤換到下一行
-                    itemDiv.className = `pg-card ${group.missing ? 'pg-missing' : 'pg-fix'} flex flex-wrap items-center gap-1 px-2.5 py-2 rounded-xl border min-w-0 ${group.missing ? 'bg-orange-50 border-orange-300' : 'bg-rose-50 border-rose-200'} ${hasDetail ? 'col-span-2' : ''}`;
+                    itemDiv.className = `pg-card ${group.missing ? 'pg-missing' : 'pg-fix'} flex flex-wrap items-center gap-1 px-2.5 py-2 rounded-xl border min-w-0 ${group.notice ? 'bg-sky-50 border-sky-300' : group.missing ? 'bg-orange-50 border-orange-300' : 'bg-rose-50 border-rose-200'} ${hasDetail ? 'col-span-2' : ''}`;
                     itemDiv.innerHTML = `
-                        ${group.base === SIGN_BASE && group.missing ? `<span class="text-[13px] font-black px-1.5 py-0.5 rounded-md bg-violet-500 text-white whitespace-nowrap flex-shrink-0">沒簽</span>`
+                        ${group.notice ? `<span class="text-[13px] font-black px-1.5 py-0.5 rounded-md bg-sky-500 text-white whitespace-nowrap flex-shrink-0">未交</span>`
+                            : group.base === SIGN_BASE && group.missing ? `<span class="text-[13px] font-black px-1.5 py-0.5 rounded-md bg-violet-500 text-white whitespace-nowrap flex-shrink-0">沒簽</span>`
                             : group.missing ? `<span class="text-[13px] font-black px-1.5 py-0.5 rounded-md bg-orange-500 text-white whitespace-nowrap flex-shrink-0">缺交</span>` : `<span class="text-base flex-shrink-0">🚨</span>`}
                         <span class="text-base font-black text-slate-800 min-w-0 break-all">${escapeHtml(group.base === SIGN_BASE ? '考卷簽名' : group.base)}</span>
                         ${group.items.some(i => i.onBoard) ? `<span class="ml-auto text-[13px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 whitespace-nowrap flex-shrink-0">看板中</span>` : ''}
@@ -5171,7 +5235,12 @@
                 : !arriveTimeOk ? '🏫 今日到教室：沒有打卡'
                 : `🏫 今日到教室：${escapeHtml(arriveStatus)}${arriveLate ? '（遲到）' : ' ✨'}`;
 
-            renderParentContact(view.contact);
+            // 聯絡簿資料：新格式 { days, events }，舊格式直接是 days
+            const contactData = Array.isArray(view.contact) ? { days: view.contact, events: [] } : (view.contact || {});
+            renderParentContact(contactData.days);
+            renderParentEvents(contactData.events);
+            parentSeenOwner = view.owner || '';
+            refreshParentSeenButton();
             // 手機分頁：換查另一位同學時回到聯絡簿；同一位同學資料更新時留在原本那一頁
             const counts = { missing: groupByBase(missing).length, fix: groupByBase(toFix).length };
             document.getElementById('parent-tab-missing').textContent = `缺交（${counts.missing}）`;
@@ -5182,6 +5251,90 @@
 
             const updatedEl = document.getElementById('parent-updated-at');
             updatedEl.textContent = view.updatedAt ? `最後更新：${new Date(view.updatedAt).toLocaleString('zh-TW')}（資料會自動更新）` : '';
+        }
+
+        // 家長頁：近期重要日期（倒數）
+        function renderParentEvents(events) {
+            const box = document.getElementById('parent-events');
+            const today = todayKey();
+            const list = Array.isArray(events) ? events.filter(e => e && isDateKey(e.date) && e.date >= today).slice(0, 6) : [];
+            box.classList.toggle('hidden', !list.length);
+            document.getElementById('parent-events-list').innerHTML = list.map(e => {
+                const days = Math.round((fromDateKey(e.date) - fromDateKey(today)) / 86400000);
+                const when = days === 0 ? '今天' : days === 1 ? '明天' : `倒數 ${days} 天`;
+                return `<span class="px-2 py-0.5 rounded-lg bg-white border border-violet-200 text-[15px] font-black text-violet-900 whitespace-nowrap">${escapeHtml(e.text)} <span class="${days <= 3 ? 'text-rose-600' : 'text-violet-600'}">${when}</span><span class="text-xs font-bold text-violet-400 ml-0.5">（${shortDate(e.date)}）</span></span>`;
+            }).join('');
+        }
+
+        // 家長已讀：按「我看過了」，這支手機記住今天按過
+        const PARENT_SEEN_KEY = 'checkpoint_parent_seen';
+        let parentSeenOwner = '';
+        function refreshParentSeenButton() {
+            const btn = document.getElementById('parent-seen-btn');
+            const code = window.state.parentSearch.code;
+            // 只有家長自己打開時才顯示（老師在後台查詢不用按）
+            const show = !!window.IS_PARENT_MODE && window.state.parentSearch.mode === 'cloud' && !!code;
+            btn.classList.toggle('hidden', !show);
+            let seen = null;
+            try { seen = JSON.parse(localStorage.getItem(PARENT_SEEN_KEY) || '{}')[code] || null; } catch (e) {}
+            const doneToday = seen && seen.startsWith(todayKey());
+            btn.disabled = !!doneToday;
+            btn.textContent = doneToday ? `✅ 今天已讀（${seen.slice(11)}）` : '👀 我看過了';
+            btn.className = `${show ? '' : 'hidden '}mt-1.5 w-full rounded-xl px-3 py-1 text-[15px] font-black ${doneToday ? 'bg-white/25 text-white' : 'bg-white text-slate-800 hover:bg-white/90 shadow-sm'}`;
+        }
+        async function markParentSeen() {
+            const code = window.state.parentSearch.code;
+            if (!code) return;
+            const btn = document.getElementById('parent-seen-btn');
+            btn.disabled = true;
+            const stamp = await window.writeParentSeen(code, parentSeenOwner).catch(() => false);
+            if (!stamp) {
+                btn.disabled = false;
+                showToast('沒有連上網路，請稍後再按一次', false);
+                return;
+            }
+            try {
+                const all = JSON.parse(localStorage.getItem(PARENT_SEEN_KEY) || '{}');
+                all[code] = stamp;
+                localStorage.setItem(PARENT_SEEN_KEY, JSON.stringify(all));
+            } catch (e) {}
+            refreshParentSeenButton();
+            showToast('謝謝！老師會知道您看過了');
+        }
+
+        // 老師：家長已讀情況
+        async function openParentSeen() {
+            if (!canEditBoard()) {
+                openTeacherAuthModal(openParentSeen);
+                return;
+            }
+            ensureParentCodes();
+            const list = document.getElementById('parent-seen-list');
+            const summary = document.getElementById('parent-seen-summary');
+            list.innerHTML = '';
+            summary.textContent = '讀取中…';
+            document.getElementById('modal-parent-seen').classList.remove('hidden');
+            const students = window.state.students;
+            const seen = await window.readParentSeen(students.map(st => st.parentCode));
+            if (!seen) { summary.textContent = '沒有連上雲端，無法讀取'; return; }
+            const today = fromDateKey(todayKey());
+            const ageOf = st => {
+                const v = seen[st.parentCode];
+                if (!v || !v.seen || (v.owner && window.state.boardId && v.owner !== window.state.boardId)) return null;
+                return Math.round((today - fromDateKey(v.seen.slice(0, 10))) / 86400000);
+            };
+            const fresh = students.filter(st => { const a = ageOf(st); return a !== null && a <= 3; }).length;
+            summary.textContent = `近 3 天看過：${fresh} / ${students.length} 位家長`;
+            list.innerHTML = students.map(st => {
+                const v = seen[st.parentCode];
+                const age = ageOf(st);
+                const stale = age === null || age > 3;
+                const label = age === null ? '還沒按過' : age === 0 ? `今天 ${v.seen.slice(11)}` : age === 1 ? '昨天' : `${age} 天前`;
+                return `<div class="rounded-xl px-2.5 py-1.5 border-2 ${stale ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}"><b class="text-slate-800">${escapeHtml(getPureSeatNumber(st.name))} 號</b> <span class="text-sm font-black">${label}</span></div>`;
+            }).join('');
+        }
+        function closeParentSeen() {
+            document.getElementById('modal-parent-seen').classList.add('hidden');
         }
 
         // 家長頁（手機）的分頁
@@ -7823,7 +7976,8 @@
                     '<b>🔔 提醒事項</b>：在「✏️ 編輯」最下面新增，填內容、日期、提前幾天；到了就自動加在聯絡簿最後，勾「倒數」會寫成「畢旅倒數3天」。',
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
                     '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
-                    '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）。'
+                    '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）；「提醒事項」裡還沒到的日期會變成家長頁的「📅 近期重要日期」倒數。',
+                    '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。'
                 ]),
                 page('📝', '考試', [
                     '在「設定後台」打開「<b>📝 開啟考試</b>」，上方多一個「考試」分頁；不用時關掉就看不到。',

@@ -33,10 +33,10 @@ test('電腦版設定頁分三欄（設定｜作業項目｜名冊），三欄�
 test('名冊按鈕使用清楚的名稱', async ({ browser }) => {
     const page = await openDevice(browser, createCloud());
     await unlockTeacher(page, 'settings');
-    for (const label of ['全部連結重新產生', '複製查詢連結', '列印家長查詢碼', '全班訂正歸零', '全班人數重設為28人']) {
+    for (const label of ['全部連結重新產生', '複製查詢連結', '列印家長查詢碼', '全班訂正歸零', '家長已讀情況', '全班人數重設為28人']) {
         await expect(page.locator('.roster-card button', { hasText: label })).toBeVisible();
     }
-    // 電腦版五個按鈕排成兩行，字不會被截掉
+    // 電腦版六個按鈕排成兩行，字不會被截掉
     const r = await page.evaluate(() => {
         const bs = [...document.querySelector('.roster-card .grid').querySelectorAll('button')];
         return { rows: new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size, clipped: bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length };
