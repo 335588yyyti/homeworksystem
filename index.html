@@ -6,7 +6,7 @@
     <title>下課檢查站 🎒 作業與成績訂正追蹤系統</title>
     <!-- Tailwind CSS（事先編譯，來源設定見 tailwind.config.js；修改 class 後執行 npm run build:css） -->
     <!-- v= 是樣式檔內容的雜湊，npm run build:css 會自動更新，避免瀏覽器沿用舊的樣式檔讓版面跑掉 -->
-    <link href="assets/tailwind.css?v=39e9d418" rel="stylesheet">
+    <link href="assets/tailwind.css?v=c78d19bc" rel="stylesheet">
     <link rel="apple-touch-icon" href="assets/icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <meta name="apple-mobile-web-app-title" content="下課檢查站">
@@ -590,6 +590,16 @@
             return { enabled: false, date: '', arrive: {}, leave: [], deadline: '08:00', contact: { date: '', items: [], tasks: [], layout: 'v', taskLayout: 'h' }, prev: null };
         }
         window.defaultDaily = defaultDaily;
+        // 缺的成績：{ at: 'YYYY-MM-DD HH:MM', missing: { '座號': ['數習U1', ...] } }
+        function normalizeGrades(g) {
+            if (!g || typeof g !== 'object' || typeof g.at !== 'string' || !g.missing || typeof g.missing !== 'object') return null;
+            const missing = Object.fromEntries(Object.entries(g.missing)
+                .filter(([k, v]) => /^\d{1,3}$/.test(k) && Array.isArray(v))
+                .slice(0, 60)
+                .map(([k, v]) => [k, v.map(String).map(t => t.trim().slice(0, 24)).filter(Boolean).slice(0, 40)]));
+            return { at: g.at.slice(0, 16), missing };
+        }
+        window.normalizeGrades = normalizeGrades;
 
         window.createDefaultBoard = function() {
             return {
@@ -1335,7 +1345,9 @@
                     // 老師今天自己挑要顯示哪一天的聯絡簿（只算當天，隔天恢復自動）
                     pick: cc.pick && /^\d{4}-\d{2}-\d{2}$/.test(String(cc.pick.day)) && /^\d{4}-\d{2}-\d{2}$/.test(String(cc.pick.key))
                         ? { day: cc.pick.day, key: cc.pick.key } : null
-                }
+                },
+                // 缺的成績（從老師的成績表匯入；只有座號和項目名稱，沒有姓名和分數）
+                grades: normalizeGrades(dd.grades)
             };
 
             if (d.statuses && typeof d.statuses === 'object') {
@@ -2097,7 +2109,7 @@
                     </div>
                     <!-- 缺的成績（之後連動成績表；電腦上放在第四欄） -->
                     <div id="parent-grades" class="hidden rounded-2xl px-3 py-2.5 bg-sky-50 border-2 border-sky-200">
-                        <h6 class="text-sm font-black text-sky-800 mb-1.5">缺的成績</h6>
+                        <h6 id="parent-grades-title" class="text-sm font-black text-sky-800 mb-1.5">缺的成績</h6>
                         <div id="parent-grades-list" class="flex flex-col gap-1.5"></div>
                     </div>
                 </div>
@@ -2405,7 +2417,7 @@
                             </div>
                             <h3 class="text-sm font-black text-slate-800">5. 班級座號名冊維護</h3>
                         </div>
-                        <!-- 五個按鈕排成兩行：上排三個、下排兩個（字較多的放下排；手機兩欄） -->
+                        <!-- 按鈕排成三行：上排三個、中排三個、最下面匯入成績表（手機兩欄） -->
                         <div class="grid grid-cols-2 sm:grid-cols-6 gap-1.5 w-full">
                             <button onclick="copySharedParentLink()" class="sm:col-span-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1" title="全班共用一個連結，家長打開後輸入自己孩子的查詢碼">
                                 <i class="fa-solid fa-link hidden 2xl:inline"></i> 複製查詢連結
@@ -2424,6 +2436,9 @@
                             </button>
                             <button onclick="quickGenerateStudents(28)" class="col-span-2 sm:col-span-2 bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1">
                                 全班人數重設為28人
+                            </button>
+                            <button onclick="openGrades()" id="grades-open" class="col-span-2 sm:col-span-6 bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 text-[14px] 2xl:text-xs font-bold px-1 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center justify-center gap-1" title="選 Excel 成績表，家長頁顯示孩子還缺哪些成績">
+                                📊 匯入成績表（家長頁顯示缺的成績）
                             </button>
                         </div>
                     </div>
@@ -2756,6 +2771,26 @@
     </div>
 
     <!-- 家長已讀情況：每位同學的家長最近一次按「我看過了」 -->
+    <div id="modal-grades" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden" onclick="if (event.target === this) closeGrades()">
+        <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 w-full max-w-lg board-shadow flex flex-col max-h-full">
+            <div class="text-center mb-3">
+                <div class="text-3xl mb-1">📊</div>
+                <h4 class="text-xl font-black text-slate-800">缺的成績（給家長看）</h4>
+                <p class="text-sm text-slate-500 mt-0.5">選你的 Excel 成績表，空白的格子就是缺；寫 X、母語等字的不算缺。<br>檔案只在這台電腦讀，上傳的只有座號和項目名稱，沒有姓名和分數。</p>
+            </div>
+            <label class="block mb-2 cursor-pointer bg-sky-50 hover:bg-sky-100 text-sky-700 border-2 border-sky-200 border-dashed font-black text-center py-3 rounded-xl text-base transition-all">
+                📂 選擇成績表（.xlsx）
+                <input type="file" id="grades-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" onchange="importGradesFile(this)">
+            </label>
+            <p id="grades-status" class="text-[15px] font-bold text-slate-600 mb-2"></p>
+            <div id="grades-list" class="overflow-y-auto min-h-0 flex flex-col gap-1.5"></div>
+            <div class="mt-3 flex gap-2">
+                <button id="grades-clear" onclick="clearGrades()" class="hidden bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold px-3 py-2.5 rounded-xl text-sm transition-all">不給家長看</button>
+                <button onclick="closeGrades()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-base transition-all">關閉</button>
+                <button id="grades-save" onclick="saveGrades()" class="hidden flex-1 bg-sky-500 hover:bg-sky-600 text-white font-black py-2.5 rounded-xl text-base transition-all">給家長看</button>
+            </div>
+        </div>
+    </div>
     <div id="modal-parent-seen" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden" onclick="if (event.target === this) closeParentSeen()">
         <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 w-full max-w-lg board-shadow flex flex-col max-h-full">
             <div class="text-center mb-3">
@@ -3214,16 +3249,22 @@
                     missing: isMissing(a, student.id),
                     onBoard: onBoard.has(a)
                 })),
-                // 今日潔牙和到教室時間放在同一欄 today（家長查詢資料最多 6 欄）
-                ...(isBrushEnabled() || isMorningEnabled() ? { today: {
+                // 今日潔牙、到教室時間、缺的成績都放在同一欄 today（家長查詢資料最多 6 欄）
+                ...(isBrushEnabled() || isMorningEnabled() || parentGrades() ? { today: {
                     // 今天完成潔牙時記下日期；家長頁和自己手機的日期相同才顯示「已完成」
                     ...(isBrushEnabled() ? { brushed: isBrushedToday(student.id) ? todayKey() : '' } : {}),
                     // 今天幾點到教室（例如「2026-10-22 07:45」、遲到加「遲到」、請假寫「請假」）
-                    ...(isMorningEnabled() ? { arrived: arrivedText(student.id) } : {})
+                    ...(isMorningEnabled() ? { arrived: arrivedText(student.id) } : {}),
+                    // 缺的成績：這位同學還沒登記的項目（只有項目名稱）
+                    ...(parentGrades() ? { grades: { at: parentGrades().at, items: parentGrades().missing[getPureSeatNumber(student.name)] || [] } } : {})
                 } } : {}),
                 // 聯絡簿：最近幾天的內容（全班一樣），家長頁顯示最近 3 天
                 ...(parentContactDays ? { contact: parentContactDays } : {})
             };
+        }
+        function parentGrades() {
+            const g = window.state.daily && window.state.daily.grades;
+            return g && g.missing ? g : null;
         }
         // 給家長看的聯絡簿：已經出過的最近 3 天，加上明天先打好的那份（下午 3 點後家長頁自己換過去）
         let parentContactDays = null;
@@ -5239,6 +5280,8 @@
             const contactData = Array.isArray(view.contact) ? { days: view.contact, events: [] } : (view.contact || {});
             renderParentContact(contactData.days);
             renderParentEvents(contactData.events);
+            const gradeCount = renderParentGrades(today.grades);
+            document.getElementById('parent-tab-grades').textContent = gradeCount ? `成績（${gradeCount}）` : '成績';
             parentSeenOwner = view.owner || '';
             refreshParentSeenButton();
             // 手機分頁：換查另一位同學時回到聯絡簿；同一位同學資料更新時留在原本那一頁
@@ -5264,6 +5307,30 @@
                 const when = days === 0 ? '今天' : days === 1 ? '明天' : `倒數 ${days} 天`;
                 return `<span class="px-2 py-0.5 rounded-lg bg-white border border-violet-200 text-[15px] font-black text-violet-900 whitespace-nowrap">${escapeHtml(e.text)} <span class="${days <= 3 ? 'text-rose-600' : 'text-violet-600'}">${when}</span><span class="text-xs font-bold text-violet-400 ml-0.5">（${shortDate(e.date)}）</span></span>`;
             }).join('');
+        }
+
+        // 家長頁：缺的成績（老師從成績表匯入）；同一本的合在一起，例如「數習：U1、U3」。回傳缺幾項
+        function renderParentGrades(g) {
+            const box = document.getElementById('parent-grades');
+            const ok = g && typeof g === 'object' && typeof g.at === 'string' && Array.isArray(g.items);
+            box.classList.toggle('hidden', !ok);
+            if (!ok) return 0;
+            const items = g.items.map(String).filter(Boolean);
+            const groups = [];
+            items.forEach(t => {
+                const m = t.match(/^(.+?)([A-Z]\d[\w-]*|\d[\w-]*)$/);
+                const head = m ? m[1] : t;
+                const g2 = groups.find(x => x.head === head);
+                if (g2) { if (m) g2.parts.push(m[2]); } else groups.push({ head, parts: m ? [m[2]] : [] });
+            });
+            const when = /^\d{4}-\d{2}-\d{2}/.test(g.at) ? shortDate(g.at.slice(0, 10)) : '';
+            document.getElementById('parent-grades-title').textContent = items.length ? `缺的成績（${items.length}）` : '成績';
+            document.getElementById('parent-grades-list').innerHTML = (items.length
+                ? groups.map(x => `<div class="rounded-xl bg-white border border-sky-200 px-2.5 py-1.5 text-[15px] font-black text-slate-800"><span class="text-sky-800">${escapeHtml(x.head)}</span>${x.parts.length ? `<span class="text-slate-400">：</span>${x.parts.map(escapeHtml).join('、')}` : ''}</div>`).join('')
+                    + '<p class="text-[13px] font-bold text-sky-700">請盡快補交或補考 🙏</p>'
+                : '<p class="rounded-xl bg-white border border-emerald-200 px-2.5 py-1.5 text-[15px] font-black text-emerald-700">✅ 成績都登記好了</p>')
+                + (when ? `<p class="text-[12px] font-bold text-slate-400">老師 ${when} 更新</p>` : '');
+            return items.length;
         }
 
         // 家長已讀：按「我看過了」，這支手機記住今天按過
@@ -5335,6 +5402,177 @@
         }
         function closeParentSeen() {
             document.getElementById('modal-parent-seen').classList.add('hidden');
+        }
+
+        // ===== 缺的成績：讀老師的 Excel 成績表（.xlsx），找出還沒登記的項目 =====
+        // 檔案只在這台電腦讀，不會上傳；送到雲端的只有「座號：缺的項目名稱」，沒有姓名和分數
+        async function unzipEntries(buf) {
+            const u8 = new Uint8Array(buf);
+            const dv = new DataView(buf);
+            let eocd = -1;
+            for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) {
+                if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+            }
+            if (eocd < 0) throw new Error('不是 Excel 檔');
+            const count = dv.getUint16(eocd + 10, true);
+            let p = dv.getUint32(eocd + 16, true);
+            const out = {};
+            const dec = new TextDecoder();
+            for (let n = 0; n < count; n++) {
+                if (dv.getUint32(p, true) !== 0x02014b50) break;
+                const method = dv.getUint16(p + 10, true);
+                const size = dv.getUint32(p + 20, true);
+                const nameLen = dv.getUint16(p + 28, true);
+                const extraLen = dv.getUint16(p + 30, true);
+                const commentLen = dv.getUint16(p + 32, true);
+                const local = dv.getUint32(p + 42, true);
+                const name = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
+                p += 46 + nameLen + extraLen + commentLen;
+                if (!/^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(name)) continue;
+                const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+                const data = u8.subarray(start, start + size);
+                out[name] = method === 0 ? dec.decode(data)
+                    : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+            }
+            return out;
+        }
+        // 回傳 { 工作表名稱: 二維陣列 }；公式格讀 Excel 存下來的結果
+        async function readXlsx(buf) {
+            const files = await unzipEntries(buf);
+            const xml = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
+            const shared = [...xml(files['xl/sharedStrings.xml']).getElementsByTagName('si')]
+                .map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join(''));
+            const rels = {};
+            [...xml(files['xl/_rels/workbook.xml.rels']).getElementsByTagName('Relationship')]
+                .forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/'); });
+            const colIndex = ref => { let n = 0; for (const ch of ref.replace(/\d+$/, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+            const sheets = {};
+            [...xml(files['xl/workbook.xml']).getElementsByTagName('sheet')].forEach(sh => {
+                const target = rels[sh.getAttribute('r:id')];
+                if (!target || !files[target]) return;
+                const rows = [];
+                [...xml(files[target]).getElementsByTagName('row')].forEach(row => {
+                    const r = Number(row.getAttribute('r')) - 1;
+                    const cells = rows[r] = [];
+                    [...row.getElementsByTagName('c')].forEach(c => {
+                        const t = c.getAttribute('t');
+                        const v = c.getElementsByTagName('v')[0];
+                        let val = null;
+                        if (t === 's') val = v ? shared[Number(v.textContent)] ?? null : null;
+                        else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+                        else if (t === 'str' || t === 'e') val = v ? v.textContent : null;
+                        else if (t === 'b') val = v ? v.textContent === '1' : null;
+                        else val = v && v.textContent !== '' ? Number(v.textContent) : null;
+                        cells[colIndex(c.getAttribute('r'))] = val;
+                    });
+                });
+                sheets[sh.getAttribute('name')] = rows;
+            });
+            return sheets;
+        }
+        // 找缺的成績：第一列寫「座號、姓名」的工作表才算成績表；欄名有「平均」的不算。
+        // 有一半以上同學有分數的欄才算「已經開始登記」；空白＝缺，寫字的（X、母語、請假…）不算缺。
+        function findMissingGrades(sheets) {
+            const missing = {};
+            const present = new Set();
+            const used = [];
+            Object.entries(sheets).forEach(([sheet, rows]) => {
+                const head = rows[0] || [];
+                if (String(head[0] ?? '').trim() !== '座號' || String(head[1] ?? '').trim() !== '姓名') return;
+                const kids = rows.slice(1).map(r => r || []).map(r => ({ seat: String(r[0] ?? '').trim(), r }))
+                    .filter(k => /^\d{1,3}$/.test(k.seat) && Number(k.seat) > 0).map(k => ({ ...k, seat: String(Number(k.seat)) }));
+                if (!kids.length) return;
+                head.forEach((h, c) => {
+                    const name = String(h ?? '').trim();
+                    if (c < 2 || !name || /平均/.test(name)) return;
+                    const blank = v => v === null || v === undefined || String(v).trim() === '';
+                    kids.forEach(k => { if (!blank(k.r[c])) present.add(k.seat); });
+                    const scored = kids.filter(k => typeof k.r[c] === 'number').length;
+                    if (scored < Math.max(2, kids.length / 2)) return;
+                    // 欄名已經有科目（國作L1、聽考L1）就照用；只有「U1、L1、總A」的前面加上工作表名稱
+                    const label = name.startsWith(sheet.slice(0, 1)) ? name : sheet + name;
+                    used.push(label);
+                    kids.forEach(k => { if (blank(k.r[c])) (missing[k.seat] = missing[k.seat] || []).push(label); });
+                });
+            });
+            // 整份成績表都空白的座號（轉出、沒這個人）不算
+            Object.keys(missing).forEach(seat => { if (!present.has(seat)) delete missing[seat]; });
+            return { used, missing };
+        }
+        window.readXlsx = readXlsx;
+        window.findMissingGrades = findMissingGrades;
+
+        let gradesDraft = null;
+        function openGrades() {
+            if (!canEditBoard()) {
+                openTeacherAuthModal(openGrades);
+                return;
+            }
+            gradesDraft = null;
+            document.getElementById('grades-file').value = '';
+            renderGradesModal();
+            document.getElementById('modal-grades').classList.remove('hidden');
+        }
+        function closeGrades() {
+            document.getElementById('modal-grades').classList.add('hidden');
+        }
+        function gradesListHtml(missing) {
+            const seats = Object.keys(missing).filter(k => missing[k].length).sort((a, b) => a - b);
+            if (!seats.length) return '<p class="rounded-xl bg-emerald-50 border-2 border-emerald-200 px-3 py-2 font-black text-emerald-700">✅ 全班成績都登記齊了</p>';
+            return seats.map(k => `<div class="rounded-xl bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[15px]"><b class="text-slate-800">${escapeHtml(k)} 號</b>　<span class="font-bold text-sky-800">${missing[k].map(escapeHtml).join('、')}</span></div>`).join('');
+        }
+        function renderGradesModal(msg) {
+            const cur = parentGrades();
+            const status = document.getElementById('grades-status');
+            const list = document.getElementById('grades-list');
+            const save = document.getElementById('grades-save');
+            document.getElementById('grades-clear').classList.toggle('hidden', !cur || !!gradesDraft);
+            save.classList.toggle('hidden', !gradesDraft);
+            if (gradesDraft) {
+                const n = Object.values(gradesDraft.missing).filter(v => v.length).length;
+                status.innerHTML = `讀到 <b>${gradesDraft.used.length}</b> 個已經開始登記的項目，<b class="text-rose-600">${n}</b> 位同學有缺。確認沒問題再按「給家長看」。`;
+                list.innerHTML = gradesListHtml(gradesDraft.missing);
+            } else if (cur) {
+                const n = Object.values(cur.missing).filter(v => v.length).length;
+                status.innerHTML = `家長頁現在顯示的是 <b>${escapeHtml(cur.at)}</b> 匯入的（${n} 位同學有缺）。成績表改過之後，再選一次檔案就會更新。`;
+                list.innerHTML = gradesListHtml(cur.missing);
+            } else {
+                status.textContent = '還沒有匯入過。';
+                list.innerHTML = '';
+            }
+            if (msg) status.innerHTML = `<span class="text-rose-600">${escapeHtml(msg)}</span>`;
+        }
+        async function importGradesFile(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+                const result = findMissingGrades(await readXlsx(await file.arrayBuffer()));
+                if (!result.used.length) { gradesDraft = null; renderGradesModal('找不到成績欄：工作表第一列要是「座號、姓名、項目…」'); return; }
+                gradesDraft = result;
+                renderGradesModal();
+            } catch (e) {
+                console.warn('讀取成績表失敗', e);
+                gradesDraft = null;
+                renderGradesModal('讀不到這個檔案，請選 Excel 的 .xlsx 檔（Google 試算表請先「下載 → Microsoft Excel」）');
+            }
+        }
+        function saveGrades() {
+            if (!gradesDraft || !canEditBoard()) return;
+            const now = new Date();
+            const at = `${todayKey()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const missing = Object.fromEntries(Object.entries(gradesDraft.missing).filter(([, v]) => v.length));
+            window.state.daily = { ...(window.state.daily || defaultDaily()), grades: window.normalizeGrades({ at, missing }) };
+            gradesDraft = null;
+            window.syncDaily(true);
+            renderGradesModal();
+            showToast('已更新，家長頁會顯示缺的成績');
+        }
+        function clearGrades() {
+            if (!canEditBoard() || !confirm('家長頁不再顯示缺的成績？')) return;
+            window.state.daily = { ...(window.state.daily || defaultDaily()), grades: null };
+            window.syncDaily(true);
+            renderGradesModal();
+            showToast('家長頁已不顯示成績');
         }
 
         // 家長頁（手機）的分頁
@@ -6726,7 +6964,11 @@
                 showToast('已拿回上次打到一半、還沒儲存的內容');
             }
             document.getElementById('modal-contact').classList.remove('hidden');
-            setTimeout(() => document.getElementById('task-input').focus(), 100);
+            // 游標先放在早修任務；已經點到別格開始打字的就不要搶走（不然字會跑到早修任務）
+            setTimeout(() => {
+                const a = document.activeElement;
+                if (!(a && document.getElementById('modal-contact').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) document.getElementById('task-input').focus();
+            }, 100);
         }
 
         // 編輯視窗換成某一天的聯絡簿（還沒寫就空白）
@@ -7977,7 +8219,8 @@
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
                     '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
                     '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）；「提醒事項」裡還沒到的日期會變成家長頁的「📅 近期重要日期」倒數。',
-                    '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。'
+                    '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。',
+                    '<b>📊 缺的成績</b>：在設定的名冊下面按「匯入成績表」，選 Excel 成績表（.xlsx；Google 試算表先下載成 Excel）。每張第一列是「座號、姓名、項目…」的工作表都會讀，<b>空白＝缺</b>，寫 X、母語、請假等字的不算缺；一半以上同學還沒登記的欄（還沒考）和「平均」欄不算。看過清單按「給家長看」，家長頁就會列出孩子缺哪幾項。成績表改過之後，再匯入一次就更新。檔案只在這台電腦讀，上傳的只有座號和項目名稱。'
                 ]),
                 page('📝', '考試', [
                     '在「設定後台」打開「<b>📝 開啟考試</b>」，上方多一個「考試」分頁；不用時關掉就看不到。',
