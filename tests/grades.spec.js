@@ -50,6 +50,8 @@ test('匯入成績表：找出缺的成績，家長頁第四欄（手機「成�
     await expect(phone.locator('#parent-grades')).toBeHidden();
     await tab.click();
     await expect(phone.locator('#parent-grades')).toBeVisible();
+    // 成績在分頁按鈕下面（跟其他分頁一樣）
+    expect((await phone.locator('#parent-grades').boundingBox()).y).toBeGreaterThan((await phone.locator('#parent-tabs').boundingBox()).y);
 
     // 老師按「不給家長看」：家長頁的成績就不見
     await room.locator('#grades-clear').click();

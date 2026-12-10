@@ -307,7 +307,11 @@
         #parent-side { display: contents; }
         /* 到校和潔牙都沒開：整行不佔位置 */
         #parent-today-row:not(:has(> :not(.hidden))) { display: none; }
-        #parent-side > * { margin-top: 0.75rem; }
+        /* 查詢結果由上往下排；「缺的成績」放在分頁按鈕和缺交、訂正後面（手機點「成績」時在按鈕下面） */
+        #parent-result-box:not(.hidden) { display: flex; flex-direction: column; row-gap: 0.75rem; }
+        #parent-result-box > * { margin-top: 0 !important; }
+        #parent-grades { order: 1; }
+        #parent-updated-at, #install-hint { order: 2; }
         @media (min-width: 1024px) {
             body.parent-mode #parent-tab-empty { display: none !important; }
             body.parent-mode #view-parent.parent-wide { max-width: 1500px; }
@@ -331,7 +335,6 @@
             body.parent-mode #view-parent.parent-wide #parent-pending-section { grid-column: 2 / span 2; grid-row: 1 / span 12; }
             /* 第四欄：近期重要日期在上、缺的成績在下（第一欄才放得下聯絡簿） */
             body.parent-mode #view-parent.parent-wide #parent-result-box > #parent-side { grid-column: 4; grid-row: 1 / span 12; display: flex; flex-direction: column; gap: 0.75rem; }
-            body.parent-mode #view-parent.parent-wide #parent-side > * { margin-top: 0; }
             /* 第四欄沒東西時：缺交和訂正兩欄放寬到右邊 */
             body.parent-mode #view-parent.parent-wide .parent-card:has(#parent-grades.hidden):has(#parent-events.hidden) #parent-pending-section { grid-column: 2 / span 3; }
             /* 缺交和訂正分兩欄：每張卡片固定放在自己那一欄，由上往下排 */
