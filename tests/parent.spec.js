@@ -200,7 +200,7 @@ test('家長用個別連結查到的進度會跟著看板同步（老師登記�
     await expect(parent.locator('#parent-last-code')).toBeHidden();
 });
 
-test('家長在電腦上看：查詢一欄、聯絡簿一欄、缺交一欄、訂正一欄；手機還是由上往下', async ({ browser }) => {
+test('家長在電腦上看：分欄顯示缺交、訂正；手機用分頁按鈕一次看一塊', async ({ browser }) => {
     const cloud = createCloud();
     const teacher = await openDevice(browser, cloud);
     await teacher.evaluate(() => { startTeacherSession(); applyRoleUI('teacher'); });
@@ -222,7 +222,18 @@ test('家長在電腦上看：查詢一欄、聯絡簿一欄、缺交一欄、�
     expect(missing.x).toBeGreaterThan(summary.x + summary.width);
     expect(fix.x).toBeGreaterThan(missing.x + missing.width - 1);
     const phone = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
-    await expect(phone.locator('#parent-pending-title')).toBeVisible({ timeout: 20000 });
+    // 手機：分頁按鈕，一次只看一塊（沒有開聯絡簿時先看缺交）
+    await expect(phone.locator('#parent-tabs')).toBeVisible({ timeout: 20000 });
+    await expect(phone.locator('#parent-tab-contact')).toBeHidden();
+    await expect(phone.locator('#parent-tab-missing')).toHaveText('缺交（1）');
+    await expect(phone.locator('#parent-tab-fix')).toHaveText('訂正（2）');
+    await expect(phone.locator('.pg-missing').first()).toBeVisible();
+    await expect(phone.locator('.pg-fix').first()).toBeHidden();
+    await phone.click('#parent-tab-fix');
+    await expect(phone.locator('.pg-fix').first()).toBeVisible();
+    await expect(phone.locator('.pg-missing').first()).toBeHidden();
     await expect(phone.locator('#parent-col-missing')).toBeHidden();
+    // 電腦上看不到分頁按鈕
+    await expect(wide.locator('#parent-tabs')).toBeHidden();
     expect(wide.errors).toEqual([]);
 });

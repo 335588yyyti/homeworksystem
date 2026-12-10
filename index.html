@@ -291,9 +291,21 @@
                 grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
             }
         }
+        /* 家長查詢頁在手機上：分頁按鈕，一次只顯示一塊（聯絡簿、缺交、訂正、成績） */
+        @media (max-width: 1023px) {
+            body.parent-mode #parent-tabs { display: flex; }
+            body.parent-mode #parent-result-box:not([data-tab="contact"]) #parent-contact { display: none !important; }
+            body.parent-mode #parent-result-box:not([data-tab="missing"]):not([data-tab="fix"]) #parent-pending-section { display: none !important; }
+            body.parent-mode #parent-result-box[data-tab="missing"] .pg-col-fix,
+            body.parent-mode #parent-result-box[data-tab="fix"] .pg-col-missing { display: none !important; }
+            body.parent-mode #parent-pending-title { display: none; }
+            body.parent-mode #parent-result-box:not([data-tab="grades"]) #parent-grades { display: none !important; }
+        }
+        body:not(.parent-mode) #parent-tab-empty { display: none !important; }
         /* 家長查詢頁在電腦上：查詢和今日狀態一欄、聯絡簿一欄、缺交一欄、訂正一欄，不用一直往下捲 */
         .parent-col-head { display: none; }
         @media (min-width: 1024px) {
+            body.parent-mode #parent-tab-empty { display: none !important; }
             body.parent-mode #view-parent.parent-wide { max-width: 1500px; }
             /* 四欄：第一欄查詢、孩子的狀況、今日到校、潔牙、聯絡簿；第二欄缺交；第三欄需要訂正；第四欄缺的成績 */
             body.parent-mode #view-parent.parent-wide .parent-card {
@@ -2049,6 +2061,14 @@
                 </div>
                 <div id="parent-arrive" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 hidden"></div>
                 <div id="parent-brush" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2"></div>
+                <!-- 手機：分頁按鈕（聯絡簿｜缺交｜訂正｜成績），點哪個就只顯示那一塊 -->
+                <div id="parent-tabs" class="hidden gap-1 bg-slate-100 rounded-2xl p-1">
+                    <button type="button" id="parent-tab-contact" onclick="setParentTab('contact')" class="flex-1 px-1 py-1.5 rounded-xl text-[15px] font-black whitespace-nowrap">📒 聯絡簿</button>
+                    <button type="button" id="parent-tab-missing" onclick="setParentTab('missing')" class="flex-1 px-1 py-1.5 rounded-xl text-[15px] font-black whitespace-nowrap">缺交</button>
+                    <button type="button" id="parent-tab-fix" onclick="setParentTab('fix')" class="flex-1 px-1 py-1.5 rounded-xl text-[15px] font-black whitespace-nowrap">訂正</button>
+                    <button type="button" id="parent-tab-grades" onclick="setParentTab('grades')" class="hidden flex-1 px-1 py-1.5 rounded-xl text-[15px] font-black whitespace-nowrap">成績</button>
+                </div>
+                <p id="parent-tab-empty" class="hidden rounded-2xl px-4 py-3 bg-emerald-50 border-2 border-emerald-200 text-base font-black text-emerald-700 text-center"></p>
                 <!-- 聯絡簿：最近 3 天，點日期切換 -->
                 <div id="parent-contact" class="hidden rounded-2xl px-3 py-2.5 bg-amber-50 border-2 border-amber-200">
                     <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
@@ -5152,9 +5172,43 @@
                 : `🏫 今日到教室：${escapeHtml(arriveStatus)}${arriveLate ? '（遲到）' : ' ✨'}`;
 
             renderParentContact(view.contact);
+            // 手機分頁：換查另一位同學時回到聯絡簿；同一位同學資料更新時留在原本那一頁
+            const counts = { missing: groupByBase(missing).length, fix: groupByBase(toFix).length };
+            document.getElementById('parent-tab-missing').textContent = `缺交（${counts.missing}）`;
+            document.getElementById('parent-tab-fix').textContent = `訂正（${counts.fix}）`;
+            parentTabCounts = counts;
+            if (parentTabSeat !== view.seat) { parentTabSeat = view.seat; parentTab = 'contact'; }
+            setParentTab(parentTab, true);
 
             const updatedEl = document.getElementById('parent-updated-at');
             updatedEl.textContent = view.updatedAt ? `最後更新：${new Date(view.updatedAt).toLocaleString('zh-TW')}（資料會自動更新）` : '';
+        }
+
+        // 家長頁（手機）的分頁
+        let parentTab = 'contact';
+        let parentTabSeat = null;
+        let parentTabCounts = { missing: 0, fix: 0 };
+        function setParentTab(tab, quiet = false) {
+            const hasContact = !document.getElementById('parent-contact').classList.contains('hidden');
+            const hasGrades = !document.getElementById('parent-grades').classList.contains('hidden');
+            // 沒有開聯絡簿（或還沒有內容）就先看缺交
+            if (tab === 'contact' && !hasContact) tab = 'missing';
+            if (tab === 'grades' && !hasGrades) tab = 'contact';
+            parentTab = tab;
+            document.getElementById('parent-result-box').dataset.tab = tab;
+            document.getElementById('parent-tab-contact').classList.toggle('hidden', !hasContact);
+            document.getElementById('parent-tab-grades').classList.toggle('hidden', !hasGrades);
+            ['contact', 'missing', 'fix', 'grades'].forEach(t => {
+                const btn = document.getElementById(`parent-tab-${t}`);
+                btn.classList.toggle('bg-white', t === tab);
+                btn.classList.toggle('shadow-sm', t === tab);
+                btn.classList.toggle('text-slate-900', t === tab);
+                btn.classList.toggle('text-slate-500', t !== tab);
+            });
+            const empty = document.getElementById('parent-tab-empty');
+            const none = (tab === 'missing' && !parentTabCounts.missing) || (tab === 'fix' && !parentTabCounts.fix);
+            empty.classList.toggle('hidden', !none);
+            empty.textContent = tab === 'missing' ? '沒有缺交 🎉' : '沒有要訂正的 🎉';
         }
 
         // 家長頁的聯絡簿：最近 3 天，可以點日期切換；下午 3 點後換成下一個上課日那份（跟教室畫面一樣）
