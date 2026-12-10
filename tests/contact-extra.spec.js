@@ -386,7 +386,7 @@ test('家長頁看得到最近 3 天的聯絡簿，可以點日期切換；下�
         } } };
         syncDaily(true);
     });
-    await expect.poll(() => cloud.view(code)?.contact?.map((d) => d.date), { timeout: 20000 }).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+    await expect.poll(() => cloud.view(code)?.contact?.days?.map((d) => d.date), { timeout: 20000 }).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
     // 家長查詢資料還是 6 欄以內
     expect(Object.keys(cloud.view(code)).length).toBeLessThanOrEqual(6);
 
