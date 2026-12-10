@@ -305,6 +305,8 @@
         /* 家長查詢頁在電腦上：查詢和今日狀態一欄、聯絡簿一欄、缺交一欄、訂正一欄，不用一直往下捲 */
         .parent-col-head { display: none; }
         #parent-side { display: contents; }
+        /* 到校和潔牙都沒開：整行不佔位置 */
+        #parent-today-row:not(:has(> :not(.hidden))) { display: none; }
         #parent-side > * { margin-top: 0.75rem; }
         @media (min-width: 1024px) {
             body.parent-mode #parent-tab-empty { display: none !important; }
@@ -2098,8 +2100,11 @@
                     <!-- 家長已讀：按一下讓老師知道有看過 -->
                     <button type="button" id="parent-seen-btn" onclick="markParentSeen()" class="hidden"></button>
                 </div>
-                <div id="parent-arrive" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 hidden"></div>
-                <div id="parent-brush" class="rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2"></div>
+                <!-- 到校和潔牙排同一行 -->
+                <div id="parent-today-row" class="flex gap-2">
+                    <div id="parent-arrive" class="flex-1 min-w-0 rounded-2xl px-2.5 py-2 text-[14px] whitespace-nowrap font-black flex items-center gap-1 border-2 hidden"></div>
+                    <div id="parent-brush" class="flex-1 min-w-0 rounded-2xl px-2.5 py-2 text-[14px] whitespace-nowrap font-black flex items-center gap-1 border-2"></div>
+                </div>
                 <!-- 電腦上的第四欄（近期重要日期＋缺的成績）；手機上這層不存在，照原本順序排 -->
                 <div id="parent-side">
                     <!-- 近期重要日期（全班一樣）：倒數顯示 -->
@@ -5256,9 +5261,9 @@
             const today = view.today && typeof view.today === 'object' ? view.today : view;
             const brushEl = document.getElementById('parent-brush');
             const brushed = today.brushed === todayKey();
-            brushEl.className = `rounded-2xl px-4 py-2.5 text-base font-black flex items-center gap-2 border-2 ${brushed ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`;
+            brushEl.className = `flex-1 min-w-0 rounded-2xl px-2.5 py-2 text-[14px] whitespace-nowrap font-black flex items-center gap-1 border-2 ${brushed ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`;
             brushEl.classList.toggle('hidden', typeof today.brushed !== 'string');
-            brushEl.innerHTML = brushed ? '🦷 今日潔牙：已完成 ✨' : '🦷 今日潔牙：還沒登記';
+            brushEl.innerHTML = brushed ? '🦷 潔牙：已完成 ✨' : '🦷 潔牙：還沒登記';
 
             // 到教室時間：日期是今天才顯示，前一天的紀錄當作還沒打卡
             const arriveEl = document.getElementById('parent-arrive');
@@ -5271,10 +5276,10 @@
             arriveEl.classList.toggle('flex', typeof today.arrived === 'string');
             arriveEl.className = arriveEl.className.replace(/ (bg|border|text)-(emerald|orange|slate)-\d+/g, '')
                 + (!arriveTimeOk ? ' bg-slate-50 border-slate-200 text-slate-500' : arriveLate ? ' bg-orange-50 border-orange-200 text-orange-700' : ' bg-emerald-50 border-emerald-200 text-emerald-700');
-            arriveEl.innerHTML = !arrivedToday ? `🏫 今日到教室：${/^\d{2}:\d{2}$/.test(arriveDeadline) ? `${Number(arriveDeadline.slice(0, 2))}:${arriveDeadline.slice(3)} 後更新` : '老師還沒更新'}`
-                : arriveStatus === '請假' ? '🏫 今日：請假'
-                : !arriveTimeOk ? '🏫 今日到教室：沒有打卡'
-                : `🏫 今日到教室：${escapeHtml(arriveStatus)}${arriveLate ? '（遲到）' : ' ✨'}`;
+            arriveEl.innerHTML = !arrivedToday ? `🏫 到校：${/^\d{2}:\d{2}$/.test(arriveDeadline) ? `${Number(arriveDeadline.slice(0, 2))}:${arriveDeadline.slice(3)}後更新` : '還沒更新'}`
+                : arriveStatus === '請假' ? '🏫 今日請假'
+                : !arriveTimeOk ? '🏫 到校：沒有打卡'
+                : `🏫 到校：${escapeHtml(arriveStatus)}${arriveLate ? ' 遲到' : ' ✨'}`;
 
             // 聯絡簿資料：新格式 { days, events }，舊格式直接是 days
             const contactData = Array.isArray(view.contact) ? { days: view.contact, events: [] } : (view.contact || {});
@@ -5346,7 +5351,7 @@
             try { seen = JSON.parse(localStorage.getItem(PARENT_SEEN_KEY) || '{}')[code] || null; } catch (e) {}
             const doneToday = seen && seen.startsWith(todayKey());
             btn.disabled = !!doneToday;
-            btn.textContent = doneToday ? `✅ 今天已讀（${seen.slice(11)}）` : '👀 我看過了';
+            btn.textContent = doneToday ? `✅ 今天已讀（${seen.slice(11)}）` : '👀 點擊表示我看過了';
             btn.className = `${show ? '' : 'hidden '}mt-1.5 w-full rounded-xl px-3 py-1 text-[15px] font-black ${doneToday ? 'bg-white/25 text-white' : 'bg-white text-slate-800 hover:bg-white/90 shadow-sm'}`;
         }
         async function markParentSeen() {
@@ -8219,7 +8224,7 @@
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
                     '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
                     '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）；「提醒事項」裡還沒到的日期會變成家長頁的「📅 近期重要日期」倒數。',
-                    '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。',
+                    '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 點擊表示我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。',
                     '<b>📊 缺的成績</b>：在設定的名冊下面按「匯入成績表」，選 Excel 成績表（.xlsx；Google 試算表先下載成 Excel）。每張第一列是「座號、姓名、項目…」的工作表都會讀，<b>空白＝缺</b>，寫 X、母語、請假等字的不算缺；一半以上同學還沒登記的欄（還沒考）和「平均」欄不算。看過清單按「給家長看」，家長頁就會列出孩子缺哪幾項。成績表改過之後，再匯入一次就更新。檔案只在這台電腦讀，上傳的只有座號和項目名稱。'
                 ]),
                 page('📝', '考試', [
