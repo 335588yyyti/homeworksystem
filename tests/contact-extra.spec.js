@@ -372,3 +372,40 @@ test('打完聯絡簿幫忙檢查：前 3 個上課日出過的、頁數重疊�
     expect(await room.evaluate(() => contactRepeats(state.daily.contact, '2026-12-14', ['乙本L10詞']))).toEqual([]);
     expect(room.errors).toEqual([]);
 });
+
+test('家長頁看得到最近 3 天的聯絡簿，可以點日期切換；下午 3 點後換成明天那份', async ({ browser }) => {
+    const cloud = createCloud();
+    // 2026-12-10 星期四早上
+    const room = await openEditorAt(browser, cloud, new Date(2026, 11, 10, 9, 0, 0));
+    const code = await room.evaluate(() => state.students.find((s) => s.id === 5).parentCode);
+    await room.evaluate(() => {
+        const d = state.daily;
+        state.daily = { ...d, contact: { ...d.contact, history: {
+            '2026-12-07': ['國習P.70–71'], '2026-12-08': ['數習P.55–57', '*帶水彩'], '2026-12-09': ['閱讀8'],
+            '2026-12-10': ['國重L10', '考國L9'], '2026-12-11': ['週記']
+        } } };
+        syncDaily(true);
+    });
+    await expect.poll(() => cloud.view(code)?.contact?.map((d) => d.date), { timeout: 20000 }).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+    // 家長查詢資料還是 6 欄以內
+    expect(Object.keys(cloud.view(code)).length).toBeLessThanOrEqual(6);
+
+    const parent = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
+    await parent.clock.setFixedTime(new Date(2026, 11, 10, 9, 0, 0));
+    await parent.reload();
+    const box = parent.locator('#parent-contact');
+    await expect(box).toBeVisible({ timeout: 20000 });
+    // 最近 3 天：12/8、12/9、12/10（明天的還不顯示），預設今天
+    await expect(parent.locator('#parent-contact-days button')).toHaveText(['12/8（二）', '12/9（三）', '12/10（四）']);
+    await expect(parent.locator('#parent-contact-list')).toContainText('1.國重L10');
+    await expect(parent.locator('#parent-contact-list')).toContainText('2.考國L9');
+    await parent.click('#parent-contact-days button:has-text("12/8")');
+    await expect(parent.locator('#parent-contact-list')).toContainText('數習P.55–57');
+    await expect(parent.locator('#parent-contact-list')).toContainText('▲帶水彩');
+    // 下午 3 點後：換成明天那份
+    await parent.clock.setFixedTime(new Date(2026, 11, 10, 15, 30, 0));
+    await parent.reload();
+    await expect(parent.locator('#parent-contact-days button')).toHaveText(['12/9（三）', '12/10（四）', '12/11（五）']);
+    await expect(parent.locator('#parent-contact-list')).toContainText('週記');
+    expect(parent.errors).toEqual([]);
+});

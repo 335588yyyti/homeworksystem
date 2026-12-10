@@ -131,7 +131,7 @@ test('家長頁的到教室時間：遲到時間以前顯示「幾點後更新�
         scheduleParentPublish();
     });
     await expect(parent.locator('#parent-arrive')).toContainText('今日到教室：00:00 ✨', { timeout: 20000 });
-    await expect.poll(() => cloud.view(code2)?.arrived, { timeout: 15000 }).toMatch(/ 00:00 07:30$/);
+    await expect.poll(() => cloud.view(code2)?.today?.arrived, { timeout: 15000 }).toMatch(/ 00:00 07:30$/);
     const parent2 = await openDevice(browser, cloud, { query: '?p=' + code2, viewport: { width: 390, height: 844 } });
     await expect(parent2.locator('#parent-arrive')).toContainText('07:30（遲到）');
     expect(Object.keys(cloud.view(code1)).length).toBeLessThanOrEqual(6);

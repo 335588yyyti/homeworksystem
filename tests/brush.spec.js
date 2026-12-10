@@ -16,7 +16,7 @@ test('潔牙站預設關閉；後台勾選後才出現分頁，其他裝置和�
     await expect(room.locator('#tab-brush')).toBeHidden();
     const code = await room.evaluate(() => state.students.find((s) => s.id === 6).parentCode);
     await expect.poll(() => cloud.view(code), { timeout: 20000 }).toBeTruthy();
-    expect('brushed' in cloud.view(code)).toBe(false);
+    expect(cloud.view(code).today?.brushed).toBeUndefined();
     const parent = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
     await expect(parent.locator('#parent-result-box')).toBeVisible();
     await expect(parent.locator('#parent-brush')).toBeHidden();
@@ -103,7 +103,7 @@ test('潔牙紀錄存在雲端：另一台裝置看得到，家長頁顯示今�
     const phone = await openDevice(browser, cloud);
     await enableBrush(room);
     const code = await room.evaluate(() => state.students.find((s) => s.id === 6).parentCode);
-    await expect.poll(() => cloud.view(code)?.brushed, { timeout: 20000 }).toBe('');
+    await expect.poll(() => cloud.view(code)?.today?.brushed, { timeout: 20000 }).toBe('');
     const parent = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
     await expect(parent.locator('#parent-brush')).toContainText('還沒登記');
 
