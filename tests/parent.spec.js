@@ -12,7 +12,7 @@ test('家長頁只讀自己孩子的摘要，不讀整班看板', async ({ brows
     const parent = await openDevice(browser, cloud, { query: '?p=' + code.toLowerCase(), viewport: { width: 390, height: 700 } });
     await expect(parent.locator('#parent-child-name')).toContainText('5 號');
     await expect(parent.locator('#parent-status-title')).toContainText('1 項', { timeout: 15000 });
-    await expect(parent.locator('#parent-assignment-list > div')).toHaveCount(1);
+    await expect(parent.locator('#parent-assignment-list .pg-card')).toHaveCount(1);
     expect(parent.reads.some((p) => p.includes('checkpoint_boards'))).toBe(false);
     expect(parent.reads.every((p) => p.endsWith(code))).toBe(true);
     expect(JSON.stringify(cloud.view(code))).not.toContain('teacherPin');
@@ -198,4 +198,42 @@ test('家長用個別連結查到的進度會跟著看板同步（老師登記�
     await parent.click('#parent-last-code');
     await expect(parent.locator('#parent-child-name')).toContainText('5 號');
     await expect(parent.locator('#parent-last-code')).toBeHidden();
+});
+
+test('家長在電腦上看：分欄顯示缺交、訂正；手機用分頁按鈕一次看一塊', async ({ browser }) => {
+    const cloud = createCloud();
+    const teacher = await openDevice(browser, cloud);
+    await teacher.evaluate(() => { startTeacherSession(); applyRoleUI('teacher'); });
+    const code = await teacher.evaluate(() => state.students.find((s) => s.id === 5).parentCode);
+    await teacher.evaluate(() => {
+        setStudentStatus(state.slots[0].assignment, 5, 'missing');
+        setStudentStatus(state.slots[1].assignment, 5, false);
+        setStudentStatus(state.slots[2].assignment, 5, false);
+        syncStateToCloud(true);
+    });
+    await expect.poll(() => cloud.view(code)?.items?.filter((i) => !i.finished).length, { timeout: 20000 }).toBe(3);
+    const wide = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 1366, height: 768 } });
+    await expect(wide.locator('#parent-col-missing')).toHaveText('缺交（1）', { timeout: 20000 });
+    await expect(wide.locator('#parent-col-fix')).toHaveText('需要訂正（2）');
+    const box = (sel) => wide.locator(sel).first().boundingBox();
+    const missing = await box('#parent-assignment-list .pg-missing');
+    const fix = await box('#parent-assignment-list .pg-fix');
+    const summary = await box('#parent-summary');
+    expect(missing.x).toBeGreaterThan(summary.x + summary.width);
+    expect(fix.x).toBeGreaterThan(missing.x + missing.width - 1);
+    const phone = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
+    // 手機：分頁按鈕，一次只看一塊（沒有開聯絡簿時先看缺交）
+    await expect(phone.locator('#parent-tabs')).toBeVisible({ timeout: 20000 });
+    await expect(phone.locator('#parent-tab-contact')).toBeHidden();
+    await expect(phone.locator('#parent-tab-missing')).toHaveText('缺交（1）');
+    await expect(phone.locator('#parent-tab-fix')).toHaveText('訂正（2）');
+    await expect(phone.locator('.pg-missing').first()).toBeVisible();
+    await expect(phone.locator('.pg-fix').first()).toBeHidden();
+    await phone.click('#parent-tab-fix');
+    await expect(phone.locator('.pg-fix').first()).toBeVisible();
+    await expect(phone.locator('.pg-missing').first()).toBeHidden();
+    await expect(phone.locator('#parent-col-missing')).toBeHidden();
+    // 電腦上看不到分頁按鈕
+    await expect(wide.locator('#parent-tabs')).toBeHidden();
+    expect(wide.errors).toEqual([]);
 });

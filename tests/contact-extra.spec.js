@@ -395,6 +395,13 @@ test('家長頁看得到最近 3 天的聯絡簿，可以點日期切換；下�
     await parent.reload();
     const box = parent.locator('#parent-contact');
     await expect(box).toBeVisible({ timeout: 20000 });
+    // 手機一打開先看聯絡簿；點缺交再點回來
+    await expect(parent.locator('#parent-tab-contact')).toBeVisible();
+    await parent.click('#parent-tab-missing');
+    await expect(box).toBeHidden();
+    await expect(parent.locator('#parent-tab-empty')).toHaveText('沒有缺交 🎉');
+    await parent.click('#parent-tab-contact');
+    await expect(box).toBeVisible();
     // 最近 3 天：12/8、12/9、12/10（明天的還不顯示），預設今天
     await expect(parent.locator('#parent-contact-days button')).toHaveText(['12/8（二）', '12/9（三）', '12/10（四）']);
     await expect(parent.locator('#parent-contact-list')).toContainText('1.國重L10');

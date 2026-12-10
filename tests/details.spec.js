@@ -120,7 +120,7 @@ test('家長頁和未訂正名單：同一本作業的不同次合在一起，�
     const code = await page.evaluate(() => state.students.find((s) => s.id === 3).parentCode);
     await expect.poll(() => cloud.view(code)?.items.filter((i) => !i.finished).length, { timeout: 20000 }).toBe(3);
     const parent = await openDevice(browser, cloud, { query: '?p=' + code, viewport: { width: 390, height: 844 } });
-    const cards = parent.locator('#parent-assignment-list > div');
+    const cards = parent.locator('#parent-assignment-list .pg-card');
     await expect(cards).toHaveCount(2); // 缺交一格、待訂正一格
     await expect(cards.nth(0)).toContainText('缺交');
     await expect(cards.nth(0)).toContainText('10/17');

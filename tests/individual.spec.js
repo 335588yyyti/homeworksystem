@@ -62,7 +62,7 @@ test('電腦版教師查詢左右兩欄、50 項作業也不用捲動；手機�
         });
         await page.fill('#teacher-seat-input', '5');
         await page.press('#teacher-seat-input', 'Enter');
-        await expect(page.locator('#parent-assignment-list > div')).toHaveCount(50);
+        await expect(page.locator('#parent-assignment-list .pg-card')).toHaveCount(50);
         const r = await page.evaluate(() => {
             const v = document.getElementById('view-parent');
             const summary = document.getElementById('parent-summary').getBoundingClientRect();
