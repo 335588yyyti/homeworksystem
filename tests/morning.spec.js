@@ -489,7 +489,12 @@ test('每週固定作業的「#數字」：那天有用到下次加 1，那週�
     await expect(room.locator('#contact-input')).toHaveValue('品德學習單5\n英');
     // 老師自己改成 6（例如補發）：存起來後下次是 7
     await room.fill('#contact-input', '品德學習單6\n英');
+    // 跟紀錄不一樣：先提醒，再按一次儲存才存
     await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#contact-repeat-warning')).toContainText('照紀錄應該是「品德學習單5」');
+    await expect(room.locator('#modal-contact')).toBeVisible();
+    await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#modal-contact')).toBeHidden();
     await room.waitForTimeout(500);
     expect(await room.evaluate(() => state.daily.contact.fixed[5])).toEqual(['品德學習單#7', '英']);
     expect(room.errors).toEqual([]);

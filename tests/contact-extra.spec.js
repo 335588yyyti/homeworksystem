@@ -331,3 +331,44 @@ test('存過的那天再打開編輯：刪掉的固定作業不會再帶回來�
     expect(await room.evaluate(() => contactFixedFor(state.daily.contact, '2026-12-25'))).toEqual(['國習閱讀階梯二', '品德學習單4', '考國L12', '週記']);
     expect(room.errors).toEqual([]);
 });
+
+test('打完聯絡簿幫忙檢查：前 3 個上課日出過的、頁數重疊的、跟紀錄的頁數或號碼對不上的都會提醒，確認後再按一次儲存', async ({ browser }) => {
+    const cloud = createCloud();
+    // 2026-12-07 是星期一
+    const room = await openEditorAt(browser, cloud, new Date(2026, 11, 7, 9, 0, 0));
+    await room.click('text=✏️ 編輯');
+    await room.click('#contact-fixed summary');
+    await room.fill('#contact-fixed-3', '閱讀#8');
+    await room.fill('#contact-input', '數習P.55–57\n國習P.78–79\n乙本L10詞');
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => cloud.board('main').daily?.contact?.history?.['2026-12-07'], { timeout: 15000 }).toEqual(['數習P.55–57', '國習P.78–79', '乙本L10詞']);
+
+    // 週三：照紀錄應該是數習 P.58 起、閱讀8
+    await room.clock.setFixedTime(new Date(2026, 11, 9, 9, 0, 0));
+    await room.click('text=✏️ 編輯');
+    await expect(room.locator('#contact-expect')).toContainText('數習 P.58 起');
+    await expect(room.locator('#contact-expect')).toContainText('閱讀8');
+    await room.waitForTimeout(300);
+    await room.fill('#contact-input', '乙本L10詞\n數習P.57–59\n閱讀9\n國語作業');
+    await room.dispatchEvent('#contact-input', 'input');
+    const warn = room.locator('#contact-repeat-warning');
+    await expect(warn).toContainText('「乙本L10詞」12/7 已經出過');
+    await expect(warn).toContainText('「數習P.57–59」頁數和 12/7 的「數習P.55–57」重疊');
+    await expect(warn).toContainText('「閱讀9」照紀錄應該是「閱讀8」');
+    await expect(warn).not.toContainText('國語作業');
+    // 第一次按儲存：不存，提醒確認
+    await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#modal-contact')).toBeVisible();
+    expect(cloud.board('main').daily.contact.history['2026-12-09']).toBeUndefined();
+    // 改對了就不用再確認
+    await room.fill('#contact-input', '甲本L11詞\n數習P.58–59\n閱讀8\n國語作業');
+    await room.dispatchEvent('#contact-input', 'input');
+    await expect(warn).toBeHidden();
+    await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#modal-contact')).toBeHidden();
+    await expect.poll(() => cloud.board('main').daily?.contact?.history?.['2026-12-09'], { timeout: 15000 }).toEqual(['甲本L11詞', '數習P.58–59', '閱讀8', '國語作業']);
+
+    // 下週一：上週一的「乙本L10詞」超過 3 個上課日，不算重複
+    expect(await room.evaluate(() => contactRepeats(state.daily.contact, '2026-12-14', ['乙本L10詞']))).toEqual([]);
+    expect(room.errors).toEqual([]);
+});
