@@ -48,7 +48,7 @@ test('家長頁：回條繳費標未交、重要日期倒數、家長已讀老�
 
     // 家長按「我看過了」
     const seenBtn = parent.locator('#parent-seen-btn');
-    await expect(seenBtn).toHaveText('👀 我看過了');
+    await expect(seenBtn).toHaveText('👀 點擊表示我看過了');
     await seenBtn.click();
     await expect(seenBtn).toHaveText(/今天已讀（09:00）/);
     await expect(seenBtn).toBeDisabled();

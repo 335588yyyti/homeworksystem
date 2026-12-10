@@ -111,7 +111,7 @@ test('家長頁的到教室時間：遲到時間以前顯示「幾點後更新�
 
     // 還沒到遲到時間：打卡不會馬上寫到家長頁
     await room.evaluate(() => { state.daily.deadline = '23:59'; setMorningEnabled(true); switchTab('morning', true); });
-    await expect(parent.locator('#parent-arrive')).toContainText('23:59 後更新', { timeout: 20000 });
+    await expect(parent.locator('#parent-arrive')).toContainText('23:59後更新', { timeout: 20000 });
     const viewWrites = () => room.writes.filter((p) => p.includes('parent_views')).length;
     await room.evaluate(() => { tapArrival(1); tapArrival(2); syncDaily(true); });
     await expect.poll(() => cloud.board('main').daily?.arrive?.['1'], { timeout: 15000 }).toMatch(/^\d\d:\d\d$/);
@@ -121,7 +121,7 @@ test('家長頁的到教室時間：遲到時間以前顯示「幾點後更新�
     const before = viewWrites();
     await room.waitForTimeout(3500);
     expect(viewWrites()).toBe(before);
-    await expect(parent.locator('#parent-arrive')).toContainText('23:59 後更新');
+    await expect(parent.locator('#parent-arrive')).toContainText('23:59後更新');
 
     // 到了遲到時間（這裡把時間改成 00:00 來模擬）：全班一起更新
     await room.evaluate(() => {
@@ -130,10 +130,10 @@ test('家長頁的到教室時間：遲到時間以前顯示「幾點後更新�
         state.daily.leave = [3];
         scheduleParentPublish();
     });
-    await expect(parent.locator('#parent-arrive')).toContainText('今日到教室：00:00 ✨', { timeout: 20000 });
+    await expect(parent.locator('#parent-arrive')).toContainText('到校：00:00 ✨', { timeout: 20000 });
     await expect.poll(() => cloud.view(code2)?.today?.arrived, { timeout: 15000 }).toMatch(/ 00:00 07:30$/);
     const parent2 = await openDevice(browser, cloud, { query: '?p=' + code2, viewport: { width: 390, height: 844 } });
-    await expect(parent2.locator('#parent-arrive')).toContainText('07:30（遲到）');
+    await expect(parent2.locator('#parent-arrive')).toContainText('07:30 遲到');
     expect(Object.keys(cloud.view(code1)).length).toBeLessThanOrEqual(6);
     expect(room.errors).toEqual([]);
     expect(parent.errors).toEqual([]);
