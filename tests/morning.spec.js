@@ -1,4 +1,4 @@
-// 早自習：到校打卡、早修任務、聯絡簿（直式／橫式）、家長頁到教室時間
+// 早自習：到校打卡、課程規劃（原早修任務）、聯絡簿（直式／橫式）、家長頁到教室時間
 const { test, expect } = require('@playwright/test');
 const { createCloud, openDevice, unlockTeacher } = require('./helpers');
 
@@ -534,5 +534,25 @@ test('早修任務可以勾選加進聯絡簿最後一行「*早修作業」；�
     await room.locator('#task-to-contact').uncheck();
     await room.click('#modal-contact >> text=儲存');
     await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items)).toEqual(['國重L12', '國習P.94-95']);
+    expect(room.errors).toEqual([]);
+});
+
+test('課程規劃：一行開頭打第幾節就顯示「第N節」，直式橫式都有；加進聯絡簿時不帶節次', async ({ browser }) => {
+    const room = await openDevice(browser, createCloud());
+    await enableMorning(room);
+    await unlockTeacher(room, 'morning');
+    expect(await room.evaluate(() => ['2 數8-2', '第3節 國L12', '5.英U3', '訂正國卷', '3/6 品德單'].map((t) => { const p = taskPeriod(t); return `${p.period}|${p.text}`; })))
+        .toEqual(['2|數8-2', '3|國L12', '5|英U3', 'null|訂正國卷', 'null|3/6 品德單']);
+    await room.click('text=✏️ 編輯');
+    await room.fill('#task-input', '2 數8-2\n第4節 考L11單課卷');
+    await room.fill('#contact-input', '國重L12');
+    await room.locator('#task-to-contact').check();
+    await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#morning-task')).toContainText('課程規劃');
+    await expect(room.locator('#morning-task li')).toHaveText(['第2節數8-2', '第4節考L11單課卷']);
+    await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items))
+        .toEqual(['國重L12', '*早修作業：數8-2，考L11單課卷']);
+    await room.click('#task-layout-v');
+    await expect(room.locator('#morning-task .contact-col .num')).toHaveText(['第2節', '第4節']);
     expect(room.errors).toEqual([]);
 });

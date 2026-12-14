@@ -6,7 +6,7 @@
     <title>下課檢查站 🎒 作業與成績訂正追蹤系統</title>
     <!-- Tailwind CSS（事先編譯，來源設定見 tailwind.config.js；修改 class 後執行 npm run build:css） -->
     <!-- v= 是樣式檔內容的雜湊，npm run build:css 會自動更新，避免瀏覽器沿用舊的樣式檔讓版面跑掉 -->
-    <link href="assets/tailwind.css?v=ccfd57d1" rel="stylesheet">
+    <link href="assets/tailwind.css?v=7a8ca9dc" rel="stylesheet">
     <link rel="apple-touch-icon" href="assets/icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <meta name="apple-mobile-web-app-title" content="下課檢查站">
@@ -1921,7 +1921,7 @@
                 <!-- 聯絡簿 -->
                 <section class="contact-board rounded-3xl p-3 sm:p-4 shadow-md flex flex-col lg:min-h-0 min-h-[420px]">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <h3 class="text-xl sm:text-2xl font-black text-amber-200 whitespace-nowrap">📒 早修任務・聯絡簿 <span id="contact-date" class="text-base sm:text-lg text-white/80"></span></h3>
+                        <h3 class="text-xl sm:text-2xl font-black text-amber-200 whitespace-nowrap">📒 課程規劃・聯絡簿 <span id="contact-date" class="text-base sm:text-lg text-white/80"></span></h3>
                         <div class="flex items-center gap-1.5">
                             <div class="flex bg-black/25 rounded-xl p-1">
                                 <button id="contact-layout-v" onclick="setContactLayout('v')" class="px-3 py-1 rounded-lg text-sm font-black">直式</button>
@@ -2281,9 +2281,9 @@
                     <div class="mt-4 pt-3 border-t border-slate-100">
                         <label class="flex items-center gap-2 cursor-pointer">
                             <input type="checkbox" id="morning-enabled" onchange="setMorningEnabled(this.checked)" class="w-5 h-5 accent-amber-500">
-                            <span class="text-sm font-black text-slate-800">📖 開啟早自習（到校打卡＋早修任務＋聯絡簿）</span>
+                            <span class="text-sm font-black text-slate-800">📖 開啟早自習（到校打卡＋課程規劃＋聯絡簿）</span>
                         </label>
-                        <p class="text-[14px] text-slate-500 mt-1">開啟後上方多一個「早自習」分頁：學生到校點自己的座號打卡，旁邊顯示早修任務和今天的聯絡簿（可選直式或橫式）。家長查詢頁會顯示孩子幾點到教室。</p>
+                        <p class="text-[14px] text-slate-500 mt-1">開啟後上方多一個「早自習」分頁：學生到校點自己的座號打卡，旁邊顯示課程規劃和今天的聯絡簿（可選直式或橫式）。家長查詢頁會顯示孩子幾點到教室。</p>
                         <button type="button" id="settings-books-button" onclick="openBooksSettings()" class="mt-1.5 text-sm font-black text-sky-700 hover:text-sky-900 underline underline-offset-2">📚 課本進度設定（國習頁碼、數學單元、八格卷）</button>
                     </div>
 
@@ -2682,15 +2682,15 @@
         <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 w-full max-w-md board-shadow flex flex-col max-h-full">
             <div class="text-center mb-3">
                 <div class="text-3xl mb-1">📒</div>
-                <h4 class="text-xl font-black text-slate-800">編輯早修任務和聯絡簿</h4>
+                <h4 class="text-xl font-black text-slate-800">編輯課程規劃和聯絡簿</h4>
                 <p class="text-sm text-slate-500 mt-0.5">一行一項（各最多 15 項，每項最多 80 字）；寫了「不用抄」或開頭打「*」的是說明，不會編號</p>
             </div>
             <div class="overflow-y-auto min-h-0 flex flex-col gap-1">
-                <label for="task-input" class="text-base font-black text-amber-700">⭐ 早修任務 <span class="text-sm font-bold text-slate-400">例如「訂正國卷 L.3」，不用可以空白</span></label>
+                <label for="task-input" class="text-base font-black text-amber-700">⭐ 課程規劃 <span class="text-sm font-bold text-slate-400">一行一節，開頭打第幾節，例如「2 數8-2」；不用可以空白</span></label>
                 <textarea id="task-input" oninput="saveContactDraft()" rows="3" class="flex-shrink-0 w-full bg-amber-50 border-2 border-amber-200 rounded-xl px-3 py-2 text-lg font-black text-slate-800 focus:outline-none focus:border-amber-400 leading-relaxed"></textarea>
                 <label class="flex items-center gap-2 text-[15px] font-black text-amber-800 cursor-pointer select-none">
                     <input type="checkbox" id="task-to-contact" class="w-5 h-5 accent-amber-500">
-                    早修任務也加進聯絡簿 <span class="text-sm font-bold text-slate-400">（最後一行「*早修作業：…」，收作業也會列出來）</span>
+                    課程規劃也加進聯絡簿 <span class="text-sm font-bold text-slate-400">（最後一行「*早修作業：…」，收作業也會列出來）</span>
                 </label>
                 <!-- 這份聯絡簿是哪天的作業、哪天收；可以先打好之後幾天的 -->
                 <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-2 text-base font-black text-emerald-800">
@@ -4476,6 +4476,11 @@
         const morningLineItems = t => String(t).replace(/^\s*[*＊※]\s*早修作業\s*[:：]/, '').split(/[，,、；;]/).map(x => x.trim()).filter(Boolean);
         // 開頭打 * 的是「需要提醒的人再抄」：前面畫三角形 ▲（寫了「不用抄」的說明不畫）
         const isContactOptional = t => /^\s*[*＊※]/.test(t) && !/不用抄/.test(t);
+        // 課程規劃：一行開頭打第幾節（「2 數8-2」「第2節 數8-2」「2.數8-2」）→ 顯示「第2節」；沒打節次就照順序編號
+        const taskPeriod = t => {
+            const m = String(t).match(/^\s*第?\s*(\d{1,2})\s*(?:節\s*[.、．:：)）]?|[.、．:：)）]|\s)\s*(\S.*)$/);
+            return m ? { period: Number(m[1]), text: m[2] } : { period: null, text: String(t) };
+        };
         const contactClean = t => t.replace(/^\s*\d+\s*[.、．)）]\s*/, '').replace(/^\s*[*＊※]\s*/, '') || t;
         // 每一項的編號（說明是 null，不佔號碼）
         const contactNumbers = items => { let n = 0; return items.map(t => isContactNote(t) ? null : ++n); };
@@ -6453,7 +6458,7 @@
             const body = document.getElementById('contact-body');
             const tasks = c.tasks || [];
             if (items.length === 0 && tasks.length === 0) {
-                body.innerHTML = `<div class="h-full flex items-center justify-center text-center text-white/70 text-xl font-black py-10">還沒有寫早修任務和聯絡簿<br>按右上角「✏️ 編輯」</div>`;
+                body.innerHTML = `<div class="h-full flex items-center justify-center text-center text-white/70 text-xl font-black py-10">還沒有寫課程規劃和聯絡簿<br>按右上角「✏️ 編輯」</div>`;
                 return;
             }
             const vertical = c.layout !== 'h';
@@ -6464,21 +6469,22 @@
             // 早修任務：黃色便利貼，放在聯絡簿左邊；沒拖曳過分隔線時，直式自動補滿聯絡簿旁邊的空白
             const noteSize = items.length === 0 ? 'lg:flex-1' : (split ? 'split' : (vertical ? 'lg:flex-1' : 'split'));
             const taskVertical = c.taskLayout === 'v';
+            const taskLabel = (t, i) => taskPeriod(t).period ? `第${taskPeriod(t).period}節` : `${i + 1}`;
             const taskBtn = (k, label) => `<button id="task-layout-${k}" onclick="setTaskLayout('${k}')" class="px-2 py-0.5 rounded-md text-xs font-black ${(c.taskLayout || 'h') === k ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-900/70 hover:text-amber-900'}">${label}</button>`;
             const taskBody = taskVertical
                 ? `<div class="task-cols-box flex-1 min-h-0 overflow-x-auto bg-white/60 rounded-xl p-1.5"><div class="contact-cols task-cols">${tasks.map((t, i) => `
                     <div class="contact-col">
-                        <div class="num text-xl sm:text-2xl" style="font-family: Nunito, sans-serif">${i + 1}</div>
-                        <div class="txt-wrap"><div class="txt">${contactTextHtml(clean(t))}</div></div>
+                        <div class="num ${taskPeriod(t).period ? 'text-sm sm:text-base' : 'text-xl sm:text-2xl'} whitespace-nowrap">${taskLabel(t, i)}</div>
+                        <div class="txt-wrap"><div class="txt">${contactTextHtml(clean(taskPeriod(t).text))}</div></div>
                     </div>`).join('')}</div></div>`
                 : `<ol class="task-list flex flex-col gap-[0.3em] text-2xl sm:text-3xl">${tasks.map((t, i) => `
-                        <li class="self-start bg-white/90 rounded-xl px-[0.4em] py-[0.15em] font-black text-rose-700 break-all shadow-sm leading-snug">${i + 1}.${escapeHtml(clean(t))}</li>`).join('')}</ol>
+                        <li class="self-start bg-white/90 rounded-xl px-[0.4em] py-[0.15em] font-black text-rose-700 break-all shadow-sm leading-snug">${taskPeriod(t).period ? `<span class="inline-block text-[0.6em] align-middle bg-amber-500 text-white rounded-lg px-[0.3em] mr-[0.25em] whitespace-nowrap">第${taskPeriod(t).period}節</span>` : `${i + 1}.`}${escapeHtml(clean(taskPeriod(t).text))}</li>`).join('')}</ol>
                     <div class="mt-auto text-4xl sm:text-5xl select-none pointer-events-none leading-none pt-2" aria-hidden="true">⭐<span class="text-2xl sm:text-3xl">✨</span></div>`;
             const note = tasks.length === 0 ? '' : `
                 <div id="morning-task" class="relative bg-amber-200 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col gap-3 min-w-0 lg:overflow-hidden ${noteSize}">
                     <!-- 標題和直式／橫式按鈕排同一行，便利貼太窄時按鈕自動換到下一行，不會蓋到字 -->
                     <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                        <span class="text-2xl sm:text-3xl font-black text-slate-800 tracking-widest whitespace-nowrap">早修任務</span>
+                        <span class="text-2xl sm:text-3xl font-black text-slate-800 tracking-widest whitespace-nowrap">課程規劃</span>
                         <div class="flex flex-shrink-0 bg-amber-900/10 rounded-lg p-0.5">${taskBtn('v', '直式')}${taskBtn('h', '橫式')}</div>
                     </div>
                     ${taskBody}
@@ -6636,7 +6642,7 @@
         function fitContactVertical() {
             const c = (window.state.daily || defaultDaily()).contact;
             fitVerticalCols(document.querySelector('#contact-body .contact-paper .contact-cols'), contactShown(c).items);
-            fitVerticalCols(document.querySelector('#morning-task .task-cols'), c.tasks || []);
+            fitVerticalCols(document.querySelector('#morning-task .task-cols'), (c.tasks || []).map(t => taskPeriod(t).text));
         }
 
         function setTaskLayout(layout) {
@@ -7072,7 +7078,7 @@
             // 早修任務自動加在這份聯絡簿最後（只加在現在這份，先打好的之後幾天不加）；早修任務空白就保留老師自己打的那行
             const tasks = lines('task-input');
             const tasksToContact = document.getElementById('task-to-contact').checked;
-            const morningLine = (MORNING_LINE_PREFIX + tasks.join('，')).slice(0, 80);
+            const morningLine = (MORNING_LINE_PREFIX + tasks.map(t => taskPeriod(t).text).join('，')).slice(0, 80);
             if (tasksToContact && forDate === cur && tasks.length) {
                 items = [...items.filter(t => !isMorningLine(t)).slice(0, DAILY_ITEMS_MAX - 1), morningLine];
             } else if (!tasksToContact) {
@@ -7116,7 +7122,7 @@
             window.soundEffect.playSuccess();
             showToast(forDate > cur
                 ? `已存好 ${shortDate(forDate)} 的聯絡簿（${shortDate(contactDueDate(contact, forDate))} 收），到時候教室畫面會自動換上`
-                : '早修任務和聯絡簿已更新');
+                : '課程規劃和聯絡簿已更新');
         }
 
         // ---- 發到 BAND ----
@@ -8255,8 +8261,8 @@
                     '到「設定後台 → 看板設定」勾選「<b>📖 開啟早自習</b>」，上方會多一個「<b>早自習</b>」分頁；沒開啟就不會出現。',
                     '<b>到校打卡</b>：學生到教室點自己的座號，記下時間；<b>08:00 以後</b>打卡會標成<b class="text-orange-600">遲到</b>（按「✏️ 改時間」可以改）。學生點錯不能自己取消，請找老師或小幫手。',
                     '老師或小幫手在<b>教師登記</b>模式點座號，可以切換「未到 → 已到 → 請假」。打卡紀錄<b>每天自動歸零</b>。',
-                    '按「<b>✏️ 編輯</b>」寫<b>早修任務</b>（黃色便利貼）和<b>聯絡簿</b>，一行一項，不用自己打「1.」編號。聯絡簿上面可以選<b>這是哪天的作業、哪天收</b>（預設下午 3 點後寫的算下一個上課日、隔一個上課日收），也可以<b>先打好之後 5 個上課日</b>的，到時候教室畫面會自動換上。聯絡簿右上角、早修任務標題旁邊都可以各自切換<b>直式</b>（由右往左一項一欄，太長自動接下一行）或<b>橫式</b>（條列）；字會自動放大到剛好填滿。',
-                    '<b>早修作業</b>：編輯視窗勾「早修任務也加進聯絡簿」，存聯絡簿時早修任務會自動加在聯絡簿最後一行「*早修作業：…」（家長頁、BAND 都看得到，不用打兩次）；隔天「收作業」會把裡面的作業拆開一項一項列出來。',
+                    '按「<b>✏️ 編輯</b>」寫<b>課程規劃</b>（黃色便利貼，一行一節，開頭打第幾節，例如「2 數8-2」會顯示「第2節」）和<b>聯絡簿</b>，一行一項，不用自己打「1.」編號。聯絡簿上面可以選<b>這是哪天的作業、哪天收</b>（預設下午 3 點後寫的算下一個上課日、隔一個上課日收），也可以<b>先打好之後 5 個上課日</b>的，到時候教室畫面會自動換上。聯絡簿右上角、課程規劃標題旁邊都可以各自切換<b>直式</b>（由右往左一項一欄，太長自動接下一行）或<b>橫式</b>（條列）；字會自動放大到剛好填滿。',
+                    '<b>早修作業</b>：編輯視窗勾「課程規劃也加進聯絡簿」，存聯絡簿時課程規劃（不含節次）會自動加在聯絡簿最後一行「*早修作業：…」（家長頁、BAND 都看得到，不用打兩次）；隔天「收作業」會把裡面的作業拆開一項一項列出來。',
                     '聯絡簿開頭打「<b>*</b>」的項目不編號，前面畫 <b class="text-amber-500">▲</b>，代表<b>需要提醒的人再抄</b>；寫了「不用抄」的是說明。橫式時太長的一項會<b>自動縮小字</b>，盡量擠在同一行。',
                     '<b>🔁 每週固定作業</b>：在「✏️ 編輯」最下面打開，週一到週五各一格（例如週二填「完成書法作業」，多項用「、」分開）。打那天的聯絡簿時會<b>自動帶入</b>（那天存過以後，刪掉的就不會再帶回來），可以直接改（例如「英」改成「英U3句子」），那天不用就刪掉。數字前加「<b>#</b>」（例如「品德學習單#4」），那天聯絡簿有用到，下次號碼<b>自動加 1</b>；那週沒發、刪掉了就不加；同名的（例如週三、週五的「閱讀#」）共用一組號碼。',
                     '<b>📖 本週國語課次</b>：在「🔁 每週固定作業」裡設定，每週一照「國習起始頁」表自動換下一課（L12 的下一週是「閱讀階梯二」；考試週、放假就改回來）。固定作業裡寫 <b>{L}</b> 會變成「L9」、<b>{L-1}</b> 是上一週的課次（「考國{L-1}」→ 考國L8）、<b>{甲乙}</b> 單數課是「甲」雙數課是「乙」（閱讀階梯那週空著）、<b>{國習頁}</b> 會變成「P.70–71」（每課起始頁在「📚 課本進度設定」）。按「📋 套用國語作業範本」可以一次填好。',
@@ -8264,7 +8270,7 @@
                     '<b>✅ 打完幫忙檢查</b>：編輯聯絡簿時會列出「照紀錄，這天應該是」第幾頁、第幾回（數習、數練、八格卷、閱讀、品德學習單）；跟前 3 個上課日一模一樣的作業、同一本頁數重疊的、頁數或號碼跟紀錄對不上的，都會用紅字提醒。第一次按儲存會先停下來給你看，確認沒問題再按一次就存。',
                     '<b>🔔 提醒事項</b>：在「✏️ 編輯」最下面新增，填內容、日期、提前幾天；到了就自動加在聯絡簿最後，勾「倒數」會寫成「畢旅倒數3天」。',
                     '<b>📣 發到 BAND</b>：教師登記時，聯絡簿右上角有「發到BAND」，看過預覽、輸入發布密碼就送出，發過會顯示「今日已發布」。第一次要先照「docs/BAND發布設定說明.md」設定好發布程式。',
-                    '早修任務和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
+                    '課程規劃和聯絡簿中間的<b>小白線可以左右拖曳</b>，調整兩邊寬度，這台電腦會記住。',
                     '家長頁會顯示孩子「<b>今日到教室</b>」的時間，每天到了遲到時間（例如 8:00）才統一更新，<b>那時教室的看板要開著</b>。家長頁也看得到最近 3 天的聯絡簿（可以點日期切換，下午 3 點後換成明天的）；「提醒事項」裡還沒到的日期會變成家長頁的「📅 近期重要日期」倒數。',
                     '作業名稱有「回條、繳費、同意書、調查表」的，家長頁會排在缺交最上面、標「未交」。家長看完可以按「👀 點擊表示我看過了」，老師在設定的「<b>👀 家長已讀情況</b>」看得到誰最近 3 天看過。',
                     '<b>📊 缺的成績</b>：在設定的名冊下面按「匯入成績表」，選 Excel 成績表（.xlsx；Google 試算表先下載成 Excel）。每張第一列是「座號、姓名、項目…」的工作表都會讀，<b>空白＝缺</b>，寫 X、母語、請假等字的不算缺；一半以上同學還沒登記的欄（還沒考）和「平均」欄不算。看過清單按「給家長看」，家長頁就會列出孩子缺哪幾項。成績表改過之後，再匯入一次就更新。檔案只在這台電腦讀，上傳的只有座號和項目名稱。'
