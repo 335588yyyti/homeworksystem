@@ -5646,7 +5646,7 @@
             document.getElementById('parent-contact-days').innerHTML = days.map(d =>
                 `<button type="button" data-date="${d.date}" onclick="pickParentContact(this.dataset.date)" class="px-2 py-1 rounded-lg text-[13px] font-black whitespace-nowrap ${d === shown ? 'bg-amber-400 text-slate-900' : 'bg-white/70 text-amber-900 hover:bg-white'}">${shortDate(d.date)}（${wd(d.date)}）</button>`).join('');
             document.getElementById('parent-contact-list').innerHTML = items.map((t, i) => nums[i] === null
-                ? `<li class="flex gap-1.5 text-[15px] font-bold text-slate-500"><span class="w-6 flex-shrink-0 text-right text-amber-500">${isContactOptional(t) ? '▲' : ''}</span><span class="break-all">${escapeHtml(contactClean(t))}</span></li>`
+                ? `<li class="flex gap-1.5 ${isMorningLine(t) ? 'text-base font-black text-slate-800' : 'text-[15px] font-bold text-slate-500'}"><span class="w-6 flex-shrink-0 text-right text-amber-500">${isContactOptional(t) ? '▲' : ''}</span><span class="break-all">${escapeHtml(contactClean(t))}</span></li>`
                 : `<li class="flex gap-1.5 text-base font-black text-slate-800"><span class="w-6 flex-shrink-0 text-right text-amber-600">${nums[i]}.</span><span class="break-all">${escapeHtml(contactClean(t))}</span></li>`).join('');
         }
         function pickParentContact(date) {
@@ -6480,9 +6480,9 @@
             let paper = '';
             if (items.length > 0 && !vertical) {
                 paper = `<ol class="contact-paper contact-list flex-1 min-w-0 lg:overflow-hidden p-4 sm:p-6 flex flex-col gap-[0.25em] text-2xl sm:text-4xl">${items.map((t, i) => nums[i] === null ? `
-                    <li class="contact-note flex gap-[0.4em] items-baseline border-b-2 border-dashed border-amber-200 pb-[0.2em] leading-snug">
+                    <li${isMorningLine(t) ? ' data-morning' : ''} class="contact-note flex gap-[0.4em] items-baseline border-b-2 border-dashed border-amber-200 pb-[0.2em] leading-snug">
                         <span class="w-[1.8em] flex-shrink-0 text-right text-[0.7em] font-black text-amber-500">${isContactOptional(t) ? '▲' : ''}</span>
-                        <span class="text-[0.7em] font-bold text-slate-500 break-all">${escapeHtml(clean(t))}</span>
+                        ${isMorningLine(t) ? `<span class="font-black text-slate-800">早修作業：${morningLineItems(t).map(x => `<span class="inline-block break-all">${escapeHtml(x)}</span>`).join('，')}</span>` : `<span class="text-[0.7em] font-bold text-slate-500 break-all">${escapeHtml(clean(t))}</span>`}
                     </li>` : `
                     <li class="flex gap-[0.4em] items-baseline border-b-2 border-dashed border-amber-200 pb-[0.2em] leading-snug">
                         <span class="text-[0.8em] font-black text-amber-600 w-[1.8em] flex-shrink-0 text-right" style="font-family: Nunito, sans-serif">${nums[i]}.</span>
@@ -6491,7 +6491,7 @@
             } else if (items.length > 0) {
                 // 直式：由右往左一項一欄
                 paper = `<div class="contact-paper p-2 overflow-x-auto max-w-full ${tasks.length && !split ? 'lg:flex-shrink-0' : 'flex-1 min-w-0'}"><div class="contact-cols">${items.map((t, i) => `
-                <div class="contact-col${nums[i] === null ? ' contact-note' : ''}">
+                <div class="contact-col${nums[i] === null && !isMorningLine(t) ? ' contact-note' : ''}">
                     <div class="num text-xl sm:text-2xl" style="font-family: Nunito, sans-serif">${nums[i] === null ? (isContactOptional(t) ? '▲' : '※') : nums[i]}</div>
                     <div class="txt-wrap"><div class="txt">${contactTextHtml(clean(t))}</div></div>
                 </div>`).join('')}</div></div>`;
@@ -6588,7 +6588,8 @@
                 const natural = span.scrollWidth;
                 if (avail > 0 && natural > avail) {
                     const base = parseFloat(getComputedStyle(span).fontSize);
-                    const size = Math.max(base * 0.45, Math.floor(base * avail / natural * 0.98));
+                    // 早修作業那行不要縮太小，放不下就一項一項換行
+                    const size = Math.max(base * (li.hasAttribute('data-morning') ? 0.75 : 0.45), Math.floor(base * avail / natural * 0.98));
                     span.style.fontSize = size + 'px';
                 }
                 span.style.whiteSpace = '';
