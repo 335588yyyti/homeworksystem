@@ -499,3 +499,40 @@ test('每週固定作業的「#數字」：那天有用到下次加 1，那週�
     expect(await room.evaluate(() => state.daily.contact.fixed[5])).toEqual(['品德學習單#7', '英']);
     expect(room.errors).toEqual([]);
 });
+
+test('早修任務可以勾選加進聯絡簿最後一行「*早修作業」；收作業拆成一項一項', async ({ browser }) => {
+    const room = await openDevice(browser, createCloud());
+    await enableMorning(room);
+    await unlockTeacher(room, 'morning');
+    // 沒勾：聯絡簿不會多一行
+    await room.click('text=✏️ 編輯');
+    await expect(room.locator('#task-to-contact')).not.toBeChecked();
+    await room.fill('#task-input', '數課p.114-115\n補考L11單課卷');
+    await room.fill('#contact-input', '國重L12\n國習P.94-95');
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items)).toEqual(['國重L12', '國習P.94-95']);
+    // 勾了：最後一行自動加上早修作業，下次打開還記得有勾
+    await room.click('text=✏️ 編輯');
+    await room.locator('#task-to-contact').check();
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items))
+        .toEqual(['國重L12', '國習P.94-95', '*早修作業：數課p.114-115，補考L11單課卷']);
+    await expect(room.locator('#contact-body .contact-paper')).toContainText('早修作業：數課p.114-115，補考L11單課卷');
+    await room.click('text=✏️ 編輯');
+    await expect(room.locator('#task-to-contact')).toBeChecked();
+    // 改了早修任務再存：那一行跟著換，不會重複
+    await room.fill('#task-input', '數課p.116');
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items))
+        .toEqual(['國重L12', '國習P.94-95', '*早修作業：數課p.116']);
+    // 收作業：早修作業拆開列出來
+    const rows = await room.evaluate(() => ['國重L12', '*早修作業：數課p.114-115，補考L11單課卷']
+        .flatMap((t) => isMorningLine(t) ? morningLineItems(t) : [t]).map((t) => parseContactLine(t, collectBases())).filter(Boolean).map((r) => r.base + '|' + r.detail));
+    expect(rows).toEqual(['國重|L12', '數課|p.114-115', '補考|L11單課卷']);
+    // 取消勾選：自動加的那行拿掉
+    await room.click('text=✏️ 編輯');
+    await room.locator('#task-to-contact').uncheck();
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => room.evaluate(() => contactShown(state.daily.contact).items)).toEqual(['國重L12', '國習P.94-95']);
+    expect(room.errors).toEqual([]);
+});
