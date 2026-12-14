@@ -56,10 +56,13 @@ test('換下看板後還沒完成的同學排在下方小清單；只有老師�
         return a;
     });
     await expect(page.locator('#offboard-strip')).toBeVisible();
-    await expect(page.locator('#offboard-list')).toContainText(off);
+    await expect(page.locator('#offboard-list')).toContainText(off.split('｜')[0]);
     const seats = page.locator('#offboard-list .offboard-seat');
     await expect(seats).toHaveCount(2);
-    await expect(seats.nth(1)).toContainText('缺');
+    // 照座號分行：4 號一行、9 號一行（缺交標「缺」）
+    await expect(page.locator('#offboard-list .offboard-row')).toHaveCount(2);
+    await expect(page.locator('.offboard-row[data-seat="4"] .offboard-who')).toHaveText('4 號');
+    await expect(page.locator('.offboard-row[data-seat="9"] .offboard-seat')).toContainText('缺');
 
     // 學生模式：點了不會消掉
     await seats.first().click();
@@ -68,14 +71,14 @@ test('換下看板後還沒完成的同學排在下方小清單；只有老師�
 
     // 老師：點一下就完成，存到雲端；5 秒內可以復原
     await page.evaluate(() => { startTeacherSession(); applyRoleUI('teacher'); });
-    await page.locator('#offboard-list .offboard-seat', { hasText: '4' }).click();
+    await page.locator('.offboard-row[data-seat="4"] .offboard-seat').click();
     await expect(seats).toHaveCount(1);
     await expect.poll(() => cloud.board('main').statuses?.[off]?.['4'], { timeout: 12000 }).toBe(true);
     // 復原列 5 秒後自動收起；直接觸發點擊，不等滑入動畫（測試電腦慢時才不會錯過）
     await page.locator('#undo-bar button').dispatchEvent('click');
     await expect(seats).toHaveCount(2);
-    await page.locator('#offboard-list .offboard-seat', { hasText: '4' }).click();
-    await page.locator('#offboard-list .offboard-seat', { hasText: '9' }).click();
+    await page.locator('.offboard-row[data-seat="4"] .offboard-seat').click();
+    await page.locator('.offboard-row[data-seat="9"] .offboard-seat').click();
     await expect(page.locator('#offboard-hint')).toHaveText('✅ 換下看板的作業都完成了');
     await expect(seats).toHaveCount(0);
 
