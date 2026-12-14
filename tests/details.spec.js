@@ -59,7 +59,7 @@ test('換下看板後還沒完成的同學排在下方小清單；只有老師�
     await expect(page.locator('#offboard-list')).toContainText(off.split('｜')[0]);
     const seats = page.locator('#offboard-list .offboard-seat');
     await expect(seats).toHaveCount(2);
-    // 照座號分行：4 號一行、9 號一行（缺交標「缺」）
+    // 照座號分組：4 號一組、9 號一組（缺交標「缺」）
     await expect(page.locator('#offboard-list .offboard-row')).toHaveCount(2);
     await expect(page.locator('.offboard-row[data-seat="4"] .offboard-who')).toHaveText('4 號');
     await expect(page.locator('.offboard-row[data-seat="9"] .offboard-seat')).toContainText('缺');

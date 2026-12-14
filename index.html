@@ -63,6 +63,8 @@
             #morning-task.split { flex: 0 0 var(--note-w, 40%); }
         }
         .contact-split { touch-action: none; }
+        /* 下方清單：每位同學最後一項後面空一點，跟下一位分開（空白在行尾就看不到） */
+        .offboard-row > :last-child { margin-right: 0.75rem; }
         /* 早修任務直式：黃色便利貼上的格子 */
         .task-cols .contact-col { border-color: #e2b84a; }
         .task-cols .contact-col .num { border-color: #e2b84a; color: #9a3412; }
@@ -1886,7 +1888,7 @@
                 <span class="text-base font-black text-rose-700 whitespace-nowrap">📌 已換下看板、還沒完成</span>
                 <span id="offboard-hint" class="text-sm font-bold text-slate-500"></span>
             </div>
-            <div id="offboard-list" class="flex flex-wrap gap-x-4 gap-y-1 mt-1"></div>
+            <div id="offboard-list" class="flex flex-wrap items-center gap-1 mt-1"></div>
         </div>
     </section>
 
@@ -3899,7 +3901,7 @@
             document.getElementById('offboard-hint').className = 'text-sm font-bold text-slate-500';
             const editable = canEditBoard();
             document.getElementById('offboard-hint').textContent = editable ? '訂正完點座號消掉' : '老師或小幫手可以消掉';
-            // 照座號排：每位同學一組，後面列出他還沒完成的作業（剩下的通常是同幾位）；項目少的同學排在同一行
+            // 照座號排：每位同學一組，後面列出他還沒完成的作業（剩下的通常是同幾位）；全部接著排，排滿一行再換行
             const bySeat = new Map();
             rows.forEach(({ assignment, students }) => students.forEach(st => {
                 if (!bySeat.has(st.id)) bySeat.set(st.id, { st, items: [] });
@@ -3908,15 +3910,14 @@
             const seatNum = st => Number(getPureSeatNumber(st.name)) || 0;
             document.getElementById('offboard-list').innerHTML = [...bySeat.values()].sort((x, y) => seatNum(x.st) - seatNum(y.st)).map(({ st, items }) => {
                 const seat = escapeHtml(getPureSeatNumber(st.name));
-                return `
-                <div class="offboard-row inline-flex flex-wrap items-center gap-1" data-seat="${seat}">
-                    <span class="offboard-who text-lg font-black text-white bg-slate-700 rounded-lg px-1.5 leading-snug whitespace-nowrap">${seat} 號</span>
-                    ${items.map(assignment => {
-                        const missing = isMissing(assignment, st.id);
-                        const { base, detail } = splitAssignment(assignment);
-                        return `<button data-asgn="${escapeHtml(assignment)}" onclick="clearOffBoard(this.dataset.asgn, ${st.id})" class="offboard-seat px-1 py-0.5 rounded-md text-[14px] font-black leading-tight border whitespace-nowrap ${missing ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-rose-50 text-rose-700 border-rose-300'} ${editable ? 'hover:brightness-95' : 'cursor-default'}" title="${seat} 號${missing ? '缺交' : '待訂正'}：${escapeHtml(assignment)}">${missing ? '<span class="text-xs">缺</span>' : ''}${escapeHtml(base)}${detail ? `<span class="text-xs font-bold opacity-80 ml-0.5">${escapeHtml(detail)}</span>` : ''}</button>`;
-                    }).join('')}
-                </div>`;
+                // 座號和第一項綁在一起不分開，後面的項目接著排滿一行再換行（右邊不留空）
+                const who = `<span class="offboard-who text-lg font-black text-white bg-slate-700 rounded-lg px-1.5 leading-snug whitespace-nowrap">${seat} 號</span>`;
+                const chips = items.map(assignment => {
+                    const missing = isMissing(assignment, st.id);
+                    const { base, detail } = splitAssignment(assignment);
+                    return `<button data-asgn="${escapeHtml(assignment)}" onclick="clearOffBoard(this.dataset.asgn, ${st.id})" class="offboard-seat px-1 py-0.5 rounded-md text-[14px] font-black leading-tight border whitespace-nowrap ${missing ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-rose-50 text-rose-700 border-rose-300'} ${editable ? 'hover:brightness-95' : 'cursor-default'}" title="${seat} 號${missing ? '缺交' : '待訂正'}：${escapeHtml(assignment)}">${missing ? '<span class="text-xs">缺</span>' : ''}${escapeHtml(base)}${detail ? `<span class="text-xs font-bold opacity-80 ml-0.5">${escapeHtml(detail)}</span>` : ''}</button>`;
+                });
+                return `<div class="offboard-row contents" data-seat="${seat}"><span class="offboard-first inline-flex items-center gap-1 whitespace-nowrap">${who}${chips[0] || ''}</span>${chips.slice(1).join('')}</div>`;
             }).join('');
             document.body.style.setProperty('--offboard-h', `${strip.offsetHeight}px`);
         }
