@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" translate="no">
 <head>
     <meta charset="UTF-8">
+    <!-- 不要讓瀏覽器自動翻譯（會把「看板中」翻成「標誌內部」、「甲本」變成別的字） -->
+    <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>下課檢查站 🎒 作業與成績訂正追蹤系統</title>
     <!-- Tailwind CSS（事先編譯，來源設定見 tailwind.config.js；修改 class 後執行 npm run build:css） -->
@@ -5760,7 +5762,7 @@
                 const statusHtml = st.notDone === 0
                     ? '<span class="assign-status text-xs font-black px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 whitespace-nowrap">✅ 全部完成</span>'
                     : `<span class="assign-status text-xs font-black px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 whitespace-nowrap">🔴 ${[st.fixing ? `訂正 ${st.fixing} 人` : '', st.missing ? `缺交 ${st.missing} 人` : ''].filter(Boolean).join('・')}</span>`;
-                const boardHtml = onBoard.has(item) ? '<span class="text-xs font-black px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 whitespace-nowrap">看板中</span>' : '';
+                const boardHtml = onBoard.has(item) ? '<span class="text-xs font-black px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 whitespace-nowrap">在看板上</span>' : '';
                 const itemDiv = document.createElement('div');
                 itemDiv.className = "assign-row flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2 pl-1.5 hover:bg-slate-100 transition-all";
                 itemDiv.dataset.index = index;
