@@ -169,6 +169,11 @@ test('設定後台的作業項目標出「訂正中」或「全部完成」，�
     const row = rows.filter({ has: page.locator('input[value="國習｜10/16 p.23"]') });
     await expect(row.locator('.assign-status')).toHaveText('🔴 訂正 1 人・缺交 1 人');
     await expect(rows.first().locator('.assign-status')).toHaveText('✅ 全部完成');
-    await expect(rows.first()).toContainText('看板中');
+    await expect(rows.first()).toContainText('在看板上');
     await expect(page.locator('#assignment-status-summary')).toContainText('訂正中 1 項');
+});
+
+test('網頁標明不要自動翻譯（避免「看板中」被翻成「標誌內部」）', async ({ browser }) => {
+    const page = await openDevice(browser, createCloud());
+    expect(await page.evaluate(() => [document.documentElement.getAttribute('translate'), document.querySelector('meta[name="google"]')?.content])).toEqual(['no', 'notranslate']);
 });

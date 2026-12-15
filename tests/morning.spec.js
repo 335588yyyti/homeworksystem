@@ -60,7 +60,7 @@ test('聯絡簿：老師編輯後直式一項一欄、可切換橫式，另一�
     await room.click('#modal-contact >> text=儲存');
     await expect(room.locator('#contact-body .contact-col')).toHaveCount(3);
     await expect(room.locator('#contact-body .contact-col').first()).toContainText('國習');
-    await expect(room.locator('#morning-task li')).toHaveText(['1.訂正國卷 L.3', '2.英習 P.13']);
+    await expect(room.locator('#morning-task li')).toHaveText(['第1節訂正國卷 L.3', '第2節英習 P.13']);
     // 早修任務緊靠在聯絡簿左邊，中間只有可以拖曳的分隔線
     const gap = await room.evaluate(() => document.querySelector('#contact-body .contact-paper').getBoundingClientRect().left
         - document.getElementById('morning-task').getBoundingClientRect().right);
