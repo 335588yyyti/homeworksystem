@@ -2690,10 +2690,6 @@
             <div class="overflow-y-auto min-h-0 flex flex-col gap-1">
                 <label for="task-input" class="text-base font-black text-amber-700">⭐ 課程規劃 <span class="text-sm font-bold text-slate-400">一行一節，沒打節次就照順序算第 1、2、3 節；跳節要在開頭打數字，例如「4 數8-2」；不用可以空白</span></label>
                 <textarea id="task-input" oninput="saveContactDraft()" rows="3" class="flex-shrink-0 w-full bg-amber-50 border-2 border-amber-200 rounded-xl px-3 py-2 text-lg font-black text-slate-800 focus:outline-none focus:border-amber-400 leading-relaxed"></textarea>
-                <label class="flex items-center gap-2 text-[15px] font-black text-amber-800 cursor-pointer select-none">
-                    <input type="checkbox" id="task-to-contact" class="w-5 h-5 accent-amber-500">
-                    課程規劃也加進聯絡簿 <span class="text-sm font-bold text-slate-400">（最後一行「*早修作業：…」，收作業也會列出來）</span>
-                </label>
                 <!-- 這份聯絡簿是哪天的作業、哪天收；可以先打好之後幾天的 -->
                 <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-2 text-base font-black text-emerald-800">
                     <span>📒 聯絡簿：</span>
@@ -2706,6 +2702,15 @@
                 <label for="contact-input" class="text-base font-black text-emerald-800 mt-1">聯絡簿內容 <span class="text-sm font-bold text-slate-400">例如「國習 P.48」「帶水彩」</span></label>
                 <textarea id="contact-input" oninput="contactAutoPage(event)" oncompositionend="contactAutoPage(event)" rows="6" class="flex-shrink-0 w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2 text-lg font-black text-slate-800 focus:outline-none focus:border-amber-400 leading-relaxed"></textarea>
                 <p id="contact-page-hint" class="text-xs font-bold text-slate-400"></p>
+                <!-- 早修作業：開了就在聯絡簿最後一行加「*早修作業：…」（前面的字自動帶），收作業會拆開一項一項列 -->
+                <label class="flex flex-wrap items-center gap-x-2 text-[15px] font-black text-amber-800 cursor-pointer select-none mt-1">
+                    <input type="checkbox" id="task-to-contact" onchange="toggleMorningHw(); saveContactDraft()" class="w-5 h-5 accent-amber-500">
+                    <span class="whitespace-nowrap">📝 開啟早修作業</span> <span class="text-sm font-bold text-slate-400">（聯絡簿最後一行自動加「*早修作業：」，只要打後面的作業）</span>
+                </label>
+                <div id="morning-hw-row" class="hidden flex items-center gap-1.5">
+                    <span class="flex-shrink-0 text-lg font-black text-slate-500">*早修作業：</span>
+                    <input type="text" id="morning-hw-input" maxlength="70" oninput="saveContactDraft()" placeholder="例如 數課p.114-115，補考L11單課卷" class="min-w-0 flex-1 bg-amber-50 border-2 border-amber-200 rounded-xl px-3 py-1.5 text-lg font-black text-slate-800 focus:outline-none focus:border-amber-400">
+                </div>
                 <!-- 跟前幾天的聯絡簿比對：一模一樣的作業、頁數重疊的作業（多半是打錯） -->
                 <p id="contact-expect" class="hidden text-sm font-black text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5"></p>
                 <div id="contact-repeat-warning" class="hidden text-sm font-black text-rose-700 bg-rose-50 border-2 border-rose-200 rounded-xl px-3 py-2"></div>
@@ -4475,6 +4480,8 @@
         // 早修作業：存聯絡簿時把早修任務自動加在最後一行「*早修作業：…」（家長頁、BAND 都看得到；收作業會拆成一項一項）
         const MORNING_LINE_PREFIX = '*早修作業：';
         const isMorningLine = t => /^\s*[*＊※]\s*早修作業\s*[:：]/.test(t);
+        // 老師自己打的「早修作業」一行（沒有星號）也算，勾選後會被自動產生的那行取代，不會重複
+        const isMorningLike = t => isMorningLine(t) || /^\s*早修作業\s*[:：]?\s*$/.test(t);
         const morningLineItems = t => String(t).replace(/^\s*[*＊※]\s*早修作業\s*[:：]/, '').split(/[，,、；;]/).map(x => x.trim()).filter(Boolean);
         // 開頭打 * 的是「需要提醒的人再抄」：前面畫三角形 ▲（寫了「不用抄」的說明不畫）
         const isContactOptional = t => /^\s*[*＊※]/.test(t) && !/不用抄/.test(t);
@@ -6679,6 +6686,7 @@
                     forDate: document.getElementById('contact-for-date').value,
                     due: document.getElementById('contact-due-date').value,
                     tasks: document.getElementById('task-input').value,
+                    morning: document.getElementById('morning-hw-input').value,
                     items: document.getElementById('contact-input').value
                 }));
             } catch (e) {}
@@ -7005,9 +7013,11 @@
                 if (isDateKey(draft.forDate)) fillContactDate(draft.forDate);
                 if (isDateKey(draft.due)) document.getElementById('contact-due-date').value = draft.due;
                 document.getElementById('task-input').value = draft.tasks;
+                if (draft.morning) { document.getElementById('morning-hw-input').value = draft.morning; document.getElementById('task-to-contact').checked = true; }
                 document.getElementById('contact-input').value = draft.items;
                 showToast('已拿回上次打到一半、還沒儲存的內容');
             }
+            toggleMorningHw();
             document.getElementById('modal-contact').classList.remove('hidden');
             // 游標先放在早修任務；已經點到別格開始打字的就不要搶走（不然字會跑到早修任務）
             setTimeout(() => {
@@ -7040,6 +7050,22 @@
                     : `${shortDate(date)} 已經出過的作業，改了只影響收作業。`;
             const prev = Object.keys(history).filter(k => k < date).sort().pop();
             document.getElementById('contact-copy-prev').classList.toggle('hidden', !(prev && items.length === 0));
+            // 那天聯絡簿裡的早修作業那行拿出來放到下面的格子（存的時候再接回最後一行）
+            const box = document.getElementById('contact-input');
+            const mLine = box.value.split('\n').find(isMorningLine);
+            document.getElementById('morning-hw-input').value = mLine ? morningLineItems(mLine).join('，') : '';
+            if (mLine) {
+                box.value = box.value.split('\n').filter(t => !isMorningLine(t)).join('\n');
+                document.getElementById('task-to-contact').checked = true;
+            }
+            toggleMorningHw();
+        }
+
+        // 早修作業：開關打開才顯示輸入格
+        function toggleMorningHw() {
+            const on = document.getElementById('task-to-contact').checked;
+            document.getElementById('morning-hw-row').classList.toggle('hidden', !on);
+            if (on && !document.getElementById('morning-hw-input').value) setTimeout(() => document.getElementById('morning-hw-input').focus(), 0);
         }
 
         function loadContactDate(date) {
@@ -7078,15 +7104,12 @@
                 return;
             }
             let items = lines('contact-input');
-            // 早修任務自動加在這份聯絡簿最後（只加在現在這份，先打好的之後幾天不加）；早修任務空白就保留老師自己打的那行
+            // 早修作業：開了就接在聯絡簿最後一行「*早修作業：…」（老師自己在聯絡簿打的「早修作業」那行會被取代）
             const tasks = lines('task-input');
             const tasksToContact = document.getElementById('task-to-contact').checked;
-            const morningLine = (MORNING_LINE_PREFIX + tasks.map(t => taskPeriod(t).text).join('，')).slice(0, 80);
-            if (tasksToContact && forDate === cur && tasks.length) {
-                items = [...items.filter(t => !isMorningLine(t)).slice(0, DAILY_ITEMS_MAX - 1), morningLine];
-            } else if (!tasksToContact) {
-                // 關掉了：拿掉之前自動加的那行（老師自己打的、內容不一樣的保留）
-                items = items.filter(t => t !== morningLine);
+            const morningText = document.getElementById('morning-hw-input').value.trim().replace(/^\s*[*＊※]?\s*早修作業\s*[:：]\s*/, '');
+            if (tasksToContact && morningText) {
+                items = [...items.filter(t => !isMorningLike(t)).slice(0, DAILY_ITEMS_MAX - 1), (MORNING_LINE_PREFIX + morningText).slice(0, 80)];
             }
             // 跟前幾天重複或頁數重疊：先提醒，老師確認沒問題再按一次儲存
             const repeats = renderContactRepeats();
@@ -8265,7 +8288,7 @@
                     '<b>到校打卡</b>：學生到教室點自己的座號，記下時間；<b>08:00 以後</b>打卡會標成<b class="text-orange-600">遲到</b>（按「✏️ 改時間」可以改）。學生點錯不能自己取消，請找老師或小幫手。',
                     '老師或小幫手在<b>教師登記</b>模式點座號，可以切換「未到 → 已到 → 請假」。打卡紀錄<b>每天自動歸零</b>。',
                     '按「<b>✏️ 編輯</b>」寫<b>課程規劃</b>（黃色便利貼，一行一節，照順序是第 1、2、3 節；跳節就在開頭打數字，例如「4 數8-2」會顯示「第4節」）和<b>聯絡簿</b>，一行一項，不用自己打「1.」編號。聯絡簿上面可以選<b>這是哪天的作業、哪天收</b>（預設下午 3 點後寫的算下一個上課日、隔一個上課日收），也可以<b>先打好之後 5 個上課日</b>的，到時候教室畫面會自動換上。聯絡簿右上角、課程規劃標題旁邊都可以各自切換<b>直式</b>（由右往左一項一欄，太長自動接下一行）或<b>橫式</b>（條列）；字會自動放大到剛好填滿。',
-                    '<b>早修作業</b>：編輯視窗勾「課程規劃也加進聯絡簿」，存聯絡簿時課程規劃（不含節次）會自動加在聯絡簿最後一行「*早修作業：…」（家長頁、BAND 都看得到，不用打兩次）；隔天「收作業」會把裡面的作業拆開一項一項列出來。',
+                    '<b>早修作業</b>：編輯視窗聯絡簿下面勾「📝 開啟早修作業」，在「*早修作業：」後面打作業（多項用「，」分開），存檔時會自動接在聯絡簿最後一行（家長頁、BAND 都看得到）；隔天「收作業」會把裡面的作業拆開一項一項列出來。上面的課程規劃不會放進聯絡簿。',
                     '聯絡簿開頭打「<b>*</b>」的項目不編號，前面畫 <b class="text-amber-500">▲</b>，代表<b>需要提醒的人再抄</b>；寫了「不用抄」的是說明。橫式時太長的一項會<b>自動縮小字</b>，盡量擠在同一行。',
                     '<b>🔁 每週固定作業</b>：在「✏️ 編輯」最下面打開，週一到週五各一格（例如週二填「完成書法作業」，多項用「、」分開）。打那天的聯絡簿時會<b>自動帶入</b>（那天存過以後，刪掉的就不會再帶回來），可以直接改（例如「英」改成「英U3句子」），那天不用就刪掉。數字前加「<b>#</b>」（例如「品德學習單#4」），那天聯絡簿有用到，下次號碼<b>自動加 1</b>；那週沒發、刪掉了就不加；同名的（例如週三、週五的「閱讀#」）共用一組號碼。',
                     '<b>📖 本週國語課次</b>：在「🔁 每週固定作業」裡設定，每週一照「國習起始頁」表自動換下一課（L12 的下一週是「閱讀階梯二」；考試週、放假就改回來）。固定作業裡寫 <b>{L}</b> 會變成「L9」、<b>{L-1}</b> 是上一週的課次（「考國{L-1}」→ 考國L8）、<b>{甲乙}</b> 單數課是「甲」雙數課是「乙」（閱讀階梯那週空著）、<b>{國習頁}</b> 會變成「P.70–71」（每課起始頁在「📚 課本進度設定」）。按「📋 套用國語作業範本」可以一次填好。',
