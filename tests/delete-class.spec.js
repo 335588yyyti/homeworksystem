@@ -36,7 +36,8 @@ test('刪除班級：雲端只留「已清空」標記、家長查詢資料刪�
     page.removeAllListeners('dialog');
     page.on('dialog', (d) => { page.dialogs.push(d.message()); d.type() === 'prompt' ? d.accept('main') : d.accept(); });
     await page.click('#delete-class-button');
-    await expect(page.locator('#toast-msg')).toContainText('已刪除班級【main】');
+    // 刪除要清掉全班 28 份家長查詢資料，GitHub 測試電腦忙碌時會超過 10 秒，這一步多等一點
+    await expect(page.locator('#toast-msg')).toContainText('已刪除班級【main】', { timeout: 30000 });
 
     const board = cloud.board('main');
     expect(Object.keys(board).sort()).toEqual(['retired', 'retiredAt']);
