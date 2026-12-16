@@ -67,6 +67,8 @@
         .contact-split { touch-action: none; }
         /* 下方清單：每位同學最後一項後面空一點，跟下一位分開（空白在行尾就看不到） */
         .offboard-row > :last-child { margin-right: 0.75rem; }
+        /* 下方清單太多時不要把看板第二排擠掉：最多佔畫面約 1/6 高，多的往下滑 */
+        #offboard-list { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
         /* 早修任務直式：黃色便利貼上的格子 */
         .task-cols .contact-col { border-color: #e2b84a; }
         .task-cols .contact-col .num { border-color: #e2b84a; color: #9a3412; }
@@ -1889,6 +1891,7 @@
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="text-base font-black text-rose-700 whitespace-nowrap">📌 已換下看板、還沒完成</span>
                 <span id="offboard-hint" class="text-sm font-bold text-slate-500"></span>
+                <span id="offboard-more" class="hidden text-sm font-black text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-1.5 whitespace-nowrap">👇 還有更多，往下滑</span>
             </div>
             <div id="offboard-list" class="flex flex-wrap items-center gap-1 mt-1"></div>
         </div>
@@ -3926,8 +3929,29 @@
                 });
                 return `<div class="offboard-row contents" data-seat="${seat}"><span class="offboard-first inline-flex items-center gap-1 whitespace-nowrap">${who}${chips[0] || ''}</span>${chips.slice(1).join('')}</div>`;
             }).join('');
+            fitOffBoard();
+        }
+
+        // 下方清單太多時不要把看板第二排擠掉：看板至少留兩排卡片的高度，清單多的往下滑（最少看得到一行）
+        const OFFBOARD_BOARD_MIN = 500;
+        function fitOffBoard() {
+            const strip = document.getElementById('offboard-strip');
+            const list = document.getElementById('offboard-list');
+            const dash = document.getElementById('view-dashboard');
+            if (!strip || !list || !dash) return;
+            list.style.maxHeight = '';
+            let clipped = false;
+            if (!strip.classList.contains('hidden') && dash.offsetParent !== null && window.innerWidth >= 1024) {
+                const chrome = strip.offsetHeight - list.offsetHeight;
+                const room = window.innerHeight - dash.getBoundingClientRect().top - OFFBOARD_BOARD_MIN - chrome;
+                const line = (list.querySelector('.offboard-seat')?.offsetHeight || 24) + 4;
+                const max = Math.max(Math.ceil(line), Math.floor(room));
+                if (list.scrollHeight > max) { list.style.maxHeight = max + 'px'; clipped = true; }
+            }
+            document.getElementById('offboard-more').classList.toggle('hidden', !clipped);
             document.body.style.setProperty('--offboard-h', `${strip.offsetHeight}px`);
         }
+        window.addEventListener('resize', () => fitOffBoard());
 
         // 下方小清單：老師或小幫手點一下就算完成（5 秒內可以復原）
         function clearOffBoard(assignment, studentId) {

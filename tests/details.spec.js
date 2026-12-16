@@ -177,3 +177,26 @@ test('網頁標明不要自動翻譯（避免「看板中」被翻成「標誌�
     const page = await openDevice(browser, createCloud());
     expect(await page.evaluate(() => [document.documentElement.getAttribute('translate'), document.querySelector('meta[name="google"]')?.content])).toEqual(['no', 'notranslate']);
 });
+
+test('下方清單很多時不會把看板第二排擠掉：清單變成可以往下滑，並提示「還有更多」', async ({ browser }) => {
+    const page = await openDevice(browser, createCloud());
+    await page.setViewportSize({ width: 1366, height: 680 });
+    await page.evaluate(() => {
+        const onBoard = new Set(state.slots.map((s) => s.assignment));
+        const offs = state.assignments.filter((x) => !onBoard.has(x));
+        for (let n = 0; n < 40; n++) state.assignments.push(`國習｜11/${(n % 28) + 1} p.${n}`);
+        state.assignments.filter((x) => !onBoard.has(x)).forEach((a, i) => { for (let seat = 1; seat <= 20; seat += 3) setStudentStatus(a, seat, i % 2 ? 'missing' : false); });
+        renderDashboard();
+    });
+    await expect(page.locator('#offboard-more')).toBeVisible();
+    const [cardBottom, stripTop, scrollable] = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#view-dashboard > div')];
+        const list = document.getElementById('offboard-list');
+        return [Math.max(...cards.map((c) => c.getBoundingClientRect().bottom)), document.getElementById('offboard-strip').getBoundingClientRect().top, list.scrollHeight > list.clientHeight];
+    });
+    expect(cardBottom).toBeLessThanOrEqual(stripTop + 1);
+    expect(scrollable).toBe(true);
+    // 每張卡片的座號都看得到（沒有被裁掉）
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('#view-dashboard > div')].some((c) => c.scrollHeight > c.clientHeight + 2));
+    expect(clipped).toBe(false);
+});
