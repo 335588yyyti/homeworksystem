@@ -415,9 +415,45 @@ test('跳著出作業：聯絡簿和早修作業一起記出過的頁，提醒�
     await expect(hint).not.toContainText('甲本');
     await expect.poll(() => cloud.board('main').daily?.contact?.pages?.['甲本'], { timeout: 15000 }).toBe('35-37');
 
+    // 「P.94.-95」這種多一個點的寫法也算頁數
+    expect(await room.evaluate(() => pagesOf('數習P.94.-95'))).toEqual({ book: '數習', pages: [94, 95] });
+    expect(await room.evaluate(() => updateMathProgress({}, '2026-12-09', ['*早修作業：數習P.94.-95']).progress.shuxi.p)).toBe(95);
+    // 把記錄進度那天的「數習P.53-57」改成「數練P.53-57」：數習照前一天的重算（P.89），數練接到 P.59
+    expect(await room.evaluate(() => {
+        const history = { '2026-12-23': ['數習P.80-87', '*早修作業：數習P.88-89'], '2026-12-24': ['數練P.53-57', '*早修作業：數練P.58-59'] };
+        const c = { progress: { shuxi: { p: 57, date: '2026-12-24' }, shulian: { p: 59, date: '2026-12-24' } } };
+        const pr = updateMathProgress(c, '2026-12-24', history['2026-12-24'], [], history).progress;
+        return [pr.shuxi, pr.shulian];
+    })).toEqual([{ p: 89, date: '2026-12-23' }, { p: 59, date: '2026-12-24' }]);
     // 打錯的頁改掉就不算出過
     await room.clock.setFixedTime(new Date(2026, 11, 8, 9, 0, 0));
     expect(await room.evaluate(() => updatePagesDone(state.daily.contact, '2026-12-08', { ...state.daily.contact.history, '2026-12-08': ['數習P.78–79'] })['數習'])).toBe('68-75,78-79');
+    expect(room.errors).toEqual([]);
+});
+
+test('放假日：預設 12/25、1/1；前一天的作業延到下一個上課日收，可以自己加補假', async ({ browser }) => {
+    const cloud = createCloud();
+    // 2026-12-24 星期四下午 4 點：寫的是下一個上課日（跳過 12/25 放假）12/28 的作業
+    const room = await openEditorAt(browser, cloud, new Date(2026, 11, 24, 16, 0, 0));
+    expect(await room.evaluate(() => contactDueDate(state.daily.contact, '2026-12-24'))).toBe('2026-12-28');
+    expect(await room.evaluate(() => contactAssignDate(new Date(2026, 11, 24, 16, 0, 0)))).toBe('2026-12-28');
+    expect(await room.evaluate(() => contactDueDate(state.daily.contact, '2026-12-31'))).toBe('2027-01-04');
+    await room.click('text=✏️ 編輯');
+    await expect(room.locator('#contact-for-date')).toHaveValue('2026-12-28');
+    await room.fill('#contact-for-date', '2026-12-24');
+    await room.dispatchEvent('#contact-for-date', 'change');
+    await expect(room.locator('#contact-due-date')).toHaveValue('2026-12-28');
+    // 加一天補假 12/28：12/24 的作業改成 12/29 收
+    await room.click('#contact-holiday-box summary');
+    await expect(room.locator('#contact-holidays')).toHaveValue('12/25、1/1');
+    await room.fill('#contact-holidays', '12/25、12/28、1/1');
+    await room.dispatchEvent('#contact-holidays', 'change');
+    await expect(room.locator('#contact-due-date')).toHaveValue('2026-12-29');
+    await expect.poll(() => cloud.board('main').daily?.contact?.holidays, { timeout: 15000 }).toEqual(['2026-12-25', '2026-12-28', '2027-01-01']);
+    // 收作業：12/29 早上收 12/24 的
+    await room.clock.setFixedTime(new Date(2026, 11, 29, 8, 0, 0));
+    await room.evaluate(() => { const d = state.daily; state.daily = { ...d, contact: { ...d.contact, history: { '2026-12-24': ['數習P.90-91'] } } }; });
+    expect(await room.evaluate(() => collectSources().map((x) => x.date))).toEqual(['2026-12-24']);
     expect(room.errors).toEqual([]);
 });
 

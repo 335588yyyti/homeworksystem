@@ -1344,6 +1344,8 @@
                         }
                         return out;
                     })(),
+                    // 放假日（週末以外不用上課的日子）：作業延到下一個上課日收；null 是老師還沒設定過，先用預設的國定假日
+                    holidays: Array.isArray(cc.holidays) ? [...new Set(cc.holidays.map(String).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)))].sort().slice(-60) : null,
                     // 各本出過哪些頁（聯絡簿和早修作業一起算），用來提醒跳過還沒出的頁：{ '數習': '68-89', '數練': '48-52,54-55' }
                     pages: normalizePagesDone(cc.pages),
                     // 前測卷、後測卷：已經出過（given）或老師刪掉不要（skipped）的就不再預填：{ 'U5後測': 'given' }
@@ -2723,6 +2725,12 @@
                 <div id="contact-repeat-warning" class="hidden text-sm font-black text-rose-700 bg-rose-50 border-2 border-rose-200 rounded-xl px-3 py-2"></div>
                 <p id="contact-fixed-hint" class="text-sm font-black text-sky-700"></p>
                 <!-- 每週固定的作業：那天的聯絡簿自動加在最後 -->
+                <!-- 放假日：作業延到下一個上課日收 -->
+                <details id="contact-holiday-box" class="mt-1 bg-rose-50 border-2 border-rose-100 rounded-xl px-3 py-2">
+                    <summary class="cursor-pointer text-base font-black text-rose-800">🏖️ 放假日 <span id="contact-holiday-summary" class="text-sm font-bold text-slate-400"></span></summary>
+                    <p class="text-xs font-bold text-slate-400 mt-1">週末以外放假的日子（國定假日、補假、校慶補休…），一行一天或用「、」分開，例如「12/25、1/1」。前一天的作業會自動延到下一個上課日收</p>
+                    <textarea id="contact-holidays" rows="2" onchange="saveHolidays()" class="mt-1 w-full bg-white border-2 border-rose-200 rounded-xl px-3 py-1.5 text-base font-black text-slate-800 focus:outline-none focus:border-rose-400"></textarea>
+                </details>
                 <details id="contact-fixed" class="mt-1 bg-sky-50 border-2 border-sky-100 rounded-xl px-3 py-2">
                     <summary class="cursor-pointer text-base font-black text-sky-800">🔁 每週固定作業 <span class="text-sm font-bold text-slate-400">例如每週二「完成書法作業」</span></summary>
                     <p class="text-xs font-bold text-slate-400 mt-1">寫在星期幾，打那天的聯絡簿時就自動帶入，可以再改（例如「英」改成「英U3句子」）；多項用「、」分開；數字前加「#」（例如「品德學習單#4」），那天有用到下次就自動加 1，刪掉沒用就不加；同名的（例如週三、週五的「閱讀#」）共用一組號碼</p>
@@ -4222,7 +4230,7 @@
         function collectSources() {
             const c = (window.state.daily || defaultDaily()).contact;
             const now = new Date();
-            const day = toDateInputValue(now.getDay() === 0 || now.getDay() === 6 ? nextSchoolDay(now) : now);
+            const day = toDateInputValue(isSchoolOff(now) ? nextSchoolDay(now) : now);
             const history = c.history || {};
             const past = Object.keys(history).filter(k => k < day).sort();
             const due = past.filter(k => contactDueDate(c, k) === day);
@@ -4464,21 +4472,31 @@
         const CONTACT_AHEAD_DAYS = 5; // 聯絡簿最多先打好之後 5 個上課日
         const CONTACT_NEXT_DAY_HOUR = 15; // 下午 3 點後寫的聯絡簿算下一個上課日的作業
 
+        // 放假日：老師沒設定過就用預設的（週末以外的國定假日）
+        const DEFAULT_HOLIDAYS = ['2026-12-25', '2027-01-01'];
+        function schoolHolidays() {
+            const h = window.state && window.state.daily && window.state.daily.contact && window.state.daily.contact.holidays;
+            return new Set(Array.isArray(h) ? h : DEFAULT_HOLIDAYS);
+        }
+        // 不用上課：週末或放假日
+        function isSchoolOff(d) {
+            return d.getDay() === 0 || d.getDay() === 6 || schoolHolidays().has(toDateInputValue(d));
+        }
+
         function nextSchoolDay(today) {
             const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-            while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+            for (let i = 0; i < 60 && isSchoolOff(d); i++) d.setDate(d.getDate() + 1);
             return d;
         }
 
         // 這時候寫的聯絡簿是哪一天出的作業
         function contactAssignDate(now) {
-            const weekend = now.getDay() === 0 || now.getDay() === 6;
-            return toDateInputValue(now.getHours() >= CONTACT_NEXT_DAY_HOUR || weekend ? nextSchoolDay(now) : now);
+            return toDateInputValue(now.getHours() >= CONTACT_NEXT_DAY_HOUR || isSchoolOff(now) ? nextSchoolDay(now) : now);
         }
 
         function previousSchoolDay(today) {
             const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-            while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+            for (let i = 0; i < 60 && isSchoolOff(d); i++) d.setDate(d.getDate() - 1);
             return d;
         }
 
@@ -4569,7 +4587,8 @@
         // 「品德學習單#4」：# 後面是下一次要用的號碼。那天的聯絡簿真的有這一項才往上加，那週刪掉沒用就不加
         // 同名的（例如週三、週五都有「閱讀#」）共用一組號碼
         const FIXED_NUM_RE = /#\s*(\d+)/;
-        const squash = t => contactClean(t).replace(/\s+/g, '');
+        // 去掉空白；「P.94.-95」「P.94-.95」這種多打的點也拿掉，當成「P.94-95」
+        const squash = t => contactClean(t).replace(/\s+/g, '').replace(/(\d)[.．]+(?=[-–~～])/g, '$1').replace(/([-–~～])[.．]+(?=\d)/g, '$1');
         const fixedPrefix = t => squash(t.split('#')[0]);
         // 設定裡這一種現在的號碼
         function fixedCounter(fixed, prefix) {
@@ -4803,9 +4822,19 @@
             return parts;
         }
         // 存聯絡簿時記下寫到哪：「數習P.41–43」「數練P.36–38」「八格卷5-3」「U5後測卷」
-        function updateMathProgress(c, key, items, autos) {
+        function updateMathProgress(c, key, items, autos, history) {
             const pr = { ...(c.progress || {}) };
             const tests = { ...(c.mathTests || {}) };
+            // 改的是記錄進度的那天（例如「數習P.53-57」改成「數練P.53-57」）：先照留著的其他天重算，再加上這天
+            const stale = ['shuxi', 'shulian', 'bage'].filter(k => pr[k] && pr[k].date === key);
+            if (history && stale.length) {
+                stale.forEach(k => delete pr[k]);
+                Object.keys(history).filter(k => k !== key).sort().forEach(k => {
+                    const again = updateMathProgress({ progress: pr }, k, history[k]).progress;
+                    stale.forEach(b => { if (again[b]) pr[b] = again[b]; });
+                });
+                stale.forEach(k => { if (!pr[k]) pr[k] = c.progress[k]; });
+            }
             contactWorkLines(items).forEach(t => {
                 const line = squash(t);
                 let m = line.match(/^(數習|數練)[Pp]?\.?(\d+)(?:[-–~～][Pp]?\.?(\d+))?/);
@@ -6935,6 +6964,46 @@
             });
             return out;
         }
+        // ---- 放假日 ----
+        // 「12/25、1/1」→ ['2026-12-25', '2027-01-01']：沒寫年份的，月份離現在超過半年就算明年／去年
+        function parseHolidays(text, now = new Date()) {
+            const out = new Set();
+            String(text || '').split(/[\n、,，\s]+/).forEach(t => {
+                let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+                let y, mo, d;
+                if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+                else if ((m = t.match(/^(\d{1,2})[/.月-](\d{1,2})日?$/))) {
+                    mo = +m[1]; d = +m[2]; y = now.getFullYear();
+                    const diff = (y * 12 + mo) - (now.getFullYear() * 12 + now.getMonth() + 1);
+                    if (diff < -6) y += 1; else if (diff > 6) y -= 1;
+                } else return;
+                const date = new Date(y, mo - 1, d);
+                if (date.getMonth() === mo - 1 && date.getDate() === d) out.add(toDateInputValue(date));
+            });
+            return [...out].sort();
+        }
+        function holidayText(list) {
+            const year = new Date().getFullYear();
+            return list.map(k => Number(k.slice(0, 4)) === year || Math.abs(Number(k.slice(0, 4)) - year) === 1 ? shortDate(k) : k).join('、');
+        }
+        function fillHolidays() {
+            const list = [...schoolHolidays()].sort().filter(k => k >= toDateInputValue(previousSchoolDay(previousSchoolDay(new Date()))));
+            document.getElementById('contact-holidays').value = holidayText(list);
+            document.getElementById('contact-holiday-summary').textContent = list.length ? holidayText(list.slice(0, 4)) + (list.length > 4 ? '…' : '') : '（沒有設定）';
+        }
+        function saveHolidays() {
+            const d = window.state.daily || defaultDaily();
+            const holidays = parseHolidays(document.getElementById('contact-holidays').value).slice(-60);
+            window.state.daily = { ...d, contact: { ...d.contact, holidays } };
+            window.syncDaily(true);
+            fillHolidays();
+            // 這份聯絡簿的收作業日跟著放假日重新算（老師自己改過的照舊）
+            const date = document.getElementById('contact-for-date').value;
+            if (isDateKey(date)) document.getElementById('contact-due-date').value = contactDueDate(window.state.daily.contact, date);
+            renderContactRepeats();
+            showToast(holidays.length ? `放假日已存好：${holidayText(holidays.slice(-6))}` : '已清空放假日');
+        }
+
         // 編輯視窗裡現在打的：聯絡簿每一行＋開著的早修作業
         function editorContactLines() {
             const lines = document.getElementById('contact-input').value.split('\n');
@@ -7134,6 +7203,7 @@
             document.getElementById('contact-lesson').value = lesson ? (lesson.n || lesson.tag) : '';
             renderReminderRows((c.reminders || []).filter(r => r.date >= todayKey()));
             fillContactPageHint();
+            fillHolidays();
             fillContactDate(contactAssignDate(now));
             // 上次打到一半沒儲存（例如視窗被關掉、網頁重新整理）：把打好的內容拿回來
             let draft = null;
@@ -7268,7 +7338,7 @@
             const settings = editorContactSettings();
             const autos = forDate >= todayKey() ? [...contactPrefilledAutos] : [];
             const contact = { ...d.contact, ...prev, history: keptHistory, due: keptDue, ...updateFixedUsed(settings, forDate, items),
-                lesson: settings.lesson, ...updateMathProgress(d.contact, forDate, items, autos), pages: updatePagesDone(d.contact, forDate, keptHistory),
+                lesson: settings.lesson, ...updateMathProgress(d.contact, forDate, items, autos, keptHistory), pages: updatePagesDone(d.contact, forDate, keptHistory),
                 reminders: readReminders().filter(r => r.date >= todayKey()), tasks, tasksToContact, date: todayKey() };
             contact.items = contactShown(contact, now).items;
             window.state.daily = { ...d, contact };
@@ -8418,7 +8488,7 @@
                     '到「設定後台 → 看板設定」勾選「<b>📖 開啟早自習</b>」，上方會多一個「<b>早自習</b>」分頁；沒開啟就不會出現。',
                     '<b>到校打卡</b>：學生到教室點自己的座號，記下時間；<b>08:00 以後</b>打卡會標成<b class="text-orange-600">遲到</b>（按「✏️ 改時間」可以改）。學生點錯不能自己取消，請找老師或小幫手。',
                     '老師或小幫手在<b>教師登記</b>模式點座號，可以切換「未到 → 已到 → 請假」。打卡紀錄<b>每天自動歸零</b>。',
-                    '按「<b>✏️ 編輯</b>」寫<b>課程規劃</b>（黃色便利貼，一行一節，照順序是第 1、2、3 節；跳節就在開頭打數字，例如「4 數8-2」會顯示「第4節」）和<b>聯絡簿</b>，一行一項，不用自己打「1.」編號。聯絡簿上面可以選<b>這是哪天的作業、哪天收</b>（預設下午 3 點後寫的算下一個上課日、隔一個上課日收），也可以<b>先打好之後 5 個上課日</b>的，到時候教室畫面會自動換上。聯絡簿右上角、課程規劃標題旁邊都可以各自切換<b>直式</b>（由右往左一項一欄，太長自動接下一行）或<b>橫式</b>（條列）；字會自動放大到剛好填滿。',
+                    '按「<b>✏️ 編輯</b>」寫<b>課程規劃</b>（黃色便利貼，一行一節，照順序是第 1、2、3 節；跳節就在開頭打數字，例如「4 數8-2」會顯示「第4節」）和<b>聯絡簿</b>，一行一項，不用自己打「1.」編號。聯絡簿上面可以選<b>這是哪天的作業、哪天收</b>（預設下午 3 點後寫的算下一個上課日、隔一個上課日收），也可以<b>先打好之後 5 個上課日</b>的，到時候教室畫面會自動換上。週末以外放假的日子（國定假日、補假）寫在「<b>🏖️ 放假日</b>」，前一天的作業會自動延到下一個上課日收。下面「<b>⏭️ 跳過還沒出的頁</b>」會列出每一本（聯絡簿和早修作業一起算）中間跳過、還沒出的頁，確定不出就按「不用出了」。聯絡簿右上角、課程規劃標題旁邊都可以各自切換<b>直式</b>（由右往左一項一欄，太長自動接下一行）或<b>橫式</b>（條列）；字會自動放大到剛好填滿。',
                     '<b>早修作業</b>：編輯視窗聯絡簿下面勾「📝 開啟早修作業」，在「*早修作業：」後面打作業（多項用「，」分開），存檔時會自動接在聯絡簿最後一行（家長頁、BAND 都看得到）；隔天「收作業」會把裡面的作業拆開一項一項列出來。上面的課程規劃不會放進聯絡簿。',
                     '聯絡簿開頭打「<b>*</b>」的項目不編號，前面畫 <b class="text-amber-500">▲</b>，代表<b>需要提醒的人再抄</b>；寫了「不用抄」的是說明。橫式時太長的一項會<b>自動縮小字</b>，盡量擠在同一行。',
                     '<b>🔁 每週固定作業</b>：在「✏️ 編輯」最下面打開，週一到週五各一格（例如週二填「完成書法作業」，多項用「、」分開）。打那天的聯絡簿時會<b>自動帶入</b>（那天存過以後，刪掉的就不會再帶回來），可以直接改（例如「英」改成「英U3句子」），那天不用就刪掉。數字前加「<b>#</b>」（例如「品德學習單#4」），那天聯絡簿有用到，下次號碼<b>自動加 1</b>；那週沒發、刪掉了就不加；同名的（例如週三、週五的「閱讀#」）共用一組號碼。',
