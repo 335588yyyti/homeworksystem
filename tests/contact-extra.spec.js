@@ -373,6 +373,54 @@ test('打完聯絡簿幫忙檢查：前 3 個上課日出過的、頁數重疊�
     expect(room.errors).toEqual([]);
 });
 
+test('跳著出作業：聯絡簿和早修作業一起記出過的頁，提醒跳過還沒出的頁；補出或按「不用出了」就不再提醒', async ({ browser }) => {
+    const cloud = createCloud();
+    // 2026-12-07 是星期一
+    const room = await openEditorAt(browser, cloud, new Date(2026, 11, 7, 9, 0, 0));
+    await room.click('text=✏️ 編輯');
+    await room.fill('#contact-input', '數習P.68–73\n甲本P.35、37\n八格8-2');
+    await room.check('#task-to-contact');
+    await room.fill('#morning-hw-input', '數習P.74-75');
+    await room.dispatchEvent('#morning-hw-input', 'input');
+    const hint = room.locator('#contact-skip-hint');
+    await expect(hint).toContainText('甲本 P.36');
+    await expect(hint).not.toContainText('數習');
+    await room.click('#modal-contact >> text=儲存');
+    await expect.poll(() => cloud.board('main').daily?.contact?.pages, { timeout: 15000 }).toEqual({ '數習': '68-75', '甲本': '35,37' });
+    // 早修作業也算進度：打「數習」從 P.76 接下去
+    expect(await room.evaluate(() => state.daily.contact.progress.shuxi.p)).toBe(75);
+
+    // 週二：跳過 P.76–79 先出 P.80–83，早修出數練
+    await room.clock.setFixedTime(new Date(2026, 11, 8, 9, 0, 0));
+    await room.click('text=✏️ 編輯');
+    await room.fill('#contact-input', '數習P.80–83');
+    await room.dispatchEvent('#contact-input', 'input');
+    await expect(hint).toContainText('數習 P.76–79');
+    await expect(hint).toContainText('甲本 P.36');
+    // 照紀錄應該是 P.76 起，第一次存要確認
+    await room.click('#modal-contact >> text=儲存');
+    await room.click('#modal-contact >> text=儲存');
+    await expect(room.locator('#modal-contact')).toBeHidden();
+    await expect.poll(() => cloud.board('main').daily?.contact?.pages?.['數習'], { timeout: 15000 }).toBe('68-75,80-83');
+
+    // 週三：早修補出 P.76–77，還剩 P.78–79；甲本按「不用出了」
+    await room.clock.setFixedTime(new Date(2026, 11, 9, 9, 0, 0));
+    await room.click('text=✏️ 編輯');
+    await room.check('#task-to-contact');
+    await room.fill('#morning-hw-input', '數習P.76-77');
+    await room.dispatchEvent('#morning-hw-input', 'input');
+    await expect(hint).toContainText('數習 P.78–79');
+    await expect(hint).not.toContainText('P.76');
+    await hint.locator('li', { hasText: '甲本' }).locator('button').click();
+    await expect(hint).not.toContainText('甲本');
+    await expect.poll(() => cloud.board('main').daily?.contact?.pages?.['甲本'], { timeout: 15000 }).toBe('35-37');
+
+    // 打錯的頁改掉就不算出過
+    await room.clock.setFixedTime(new Date(2026, 11, 8, 9, 0, 0));
+    expect(await room.evaluate(() => updatePagesDone(state.daily.contact, '2026-12-08', { ...state.daily.contact.history, '2026-12-08': ['數習P.78–79'] })['數習'])).toBe('68-75,78-79');
+    expect(room.errors).toEqual([]);
+});
+
 test('家長頁看得到最近 3 天的聯絡簿，可以點日期切換；下午 3 點後換成明天那份', async ({ browser }) => {
     const cloud = createCloud();
     // 2026-12-10 星期四早上
