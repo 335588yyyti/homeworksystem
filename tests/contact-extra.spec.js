@@ -465,19 +465,19 @@ test('考試行程：前一個上課日的聯絡簿自動帶入「考…」（�
     await room.click('#contact-fixed summary');
     await room.fill('#contact-fixed-2', '國重L8、考國L7');
     await room.click('#contact-exam-box summary');
-    await room.fill('#contact-exams', '12/22 國練L7、數U8\n12/23（三） 國練L8\n12/24 國練L9、數U6\n12/28 國練L10、數U7');
+    await room.fill('#contact-exams', '12/22 國L7、數U8\n12/23（三） 國L8\n12/24 國L9、數U6\n12/28 國L10、數U7');
     await room.dispatchEvent('#contact-exams', 'change');
     await expect.poll(() => cloud.board('main').daily?.contact?.exams?.map((x) => x.date), { timeout: 15000 }).toEqual(['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28']);
-    await expect(room.locator('#contact-exam-reminder')).toContainText('12/22（二）考 國練L7、數U8：記得印 數U8 考卷');
+    await expect(room.locator('#contact-exam-reminder')).toContainText('12/22（二）考 國L7、數U8：記得印 數U8 考卷');
     // 今天（12/21）的聯絡簿帶入「考國L7、數U8」
-    await expect(room.locator('#contact-input')).toHaveValue(/考國練L7、數U8/);
+    await expect(room.locator('#contact-input')).toHaveValue(/考國L7、數U8/);
     // 12/22 的：固定作業的「考國L7」換成考試行程的「考國L8」
-    expect(await room.evaluate(() => contactFixedFor(editorContactSettings(), '2026-12-22'))).toEqual(['國重L8', '考國練L8']);
+    expect(await room.evaluate(() => contactFixedFor(editorContactSettings(), '2026-12-22'))).toEqual(['國重L8', '考國L8']);
     // 12/24 週四的聯絡簿考的是 12/28（12/25 放假）
-    expect(await room.evaluate(() => contactFixedFor(state.daily.contact, '2026-12-24'))).toContain('考國練L10、數U7');
+    expect(await room.evaluate(() => contactFixedFor(state.daily.contact, '2026-12-24'))).toContain('考國L10、數U7');
     // 隔天：今天考、明天要印
-    expect(await room.evaluate(() => examReminderText(new Date(2026, 11, 22, 9, 0, 0)))).toBe('📝 今天考：國練L7、數U8　🖨️ 12/23（三）考 國練L8');
-    expect(await room.evaluate(() => examReminderText(new Date(2026, 11, 24, 9, 0, 0)))).toContain('12/28（一）考 國練L10、數U7：記得印 數U7 考卷');
+    expect(await room.evaluate(() => examReminderText(new Date(2026, 11, 22, 9, 0, 0)))).toBe('📝 今天考：國L7、數U8　🖨️ 12/23（三）考 國L8');
+    expect(await room.evaluate(() => examReminderText(new Date(2026, 11, 24, 9, 0, 0)))).toContain('12/28（一）考 國L10、數U7：記得印 數U7 考卷');
     expect(room.errors).toEqual([]);
 });
 
