@@ -7090,8 +7090,8 @@
             const n = (c.exams || []).find(x => x.date === next);
             if (t && !isSchoolOff(now)) parts.push(`📝 今天考：${t.text}`);
             if (n) {
-                // 國練、數習這種本子不用印；其他的（數U8）提醒印考卷
-                const print = n.text.split(/[、,，\s]+/).filter(t => t && !/[練習]/.test(t));
+                // 國語考國練、數習這種本子不用印；其他的（數U8）提醒印考卷
+                const print = n.text.split(/[、,，\s]+/).filter(t => t && !/[練習]/.test(t) && !/^國/.test(t));
                 parts.push(`🖨️ ${quizDayLabel(n.date)}考 ${n.text}${print.length ? `：記得印 ${print.join('、')} 考卷` : ''}`);
             }
             return parts.join('　');
