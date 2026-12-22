@@ -4548,7 +4548,11 @@
         // 開頭打 * 的是「需要提醒的人再抄」：前面畫三角形 ▲（寫了「不用抄」的說明不畫）
         const isContactOptional = t => /^\s*[*＊※]/.test(t) && !/不用抄/.test(t);
         // 課程規劃：一行開頭打第幾節（「2 數8-2」「第2節 數8-2」「2.數8-2」）→ 顯示「第2節」；沒打節次就照順序編號
+        // 課程規劃一行：「3 國語」是第 3 節；「08:35 畢旅行前提醒」「晨光 …」「待辦 …」照寫的顯示，不算節次
+        const TASK_TAG_RE = /^\s*(\d{1,2}[:：]\d{2}|晨光|早自習|午休|放學|待辦)\s*[:：]?\s*(\S.*)$/;
         const taskPeriod = t => {
+            const tag = String(t).match(TASK_TAG_RE);
+            if (tag) return { period: null, label: tag[1].replace('：', ':'), text: tag[2] };
             const m = String(t).match(/^\s*第?\s*(\d{1,2})\s*(?:節\s*[.、．:：)）]?|[.、．:：)）]|\s)\s*(\S.*)$/);
             return m ? { period: Number(m[1]), text: m[2] } : { period: null, text: String(t) };
         };
@@ -6643,7 +6647,8 @@
             const noteSize = items.length === 0 ? 'lg:flex-1' : (split ? 'split' : (vertical ? 'lg:flex-1' : 'split'));
             const taskVertical = c.taskLayout === 'v';
             // 沒打節次的就照順序當第 1、2、3 節
-            const taskLabel = (t, i) => `第${taskPeriod(t).period || i + 1}節`;
+            const taskLabels = (() => { let n = 0; return tasks.map(t => { const p = taskPeriod(t); if (p.label) return p.label; n++; return `第${p.period || n}節`; }); })();
+            const taskLabel = (t, i) => taskLabels[i];
             const taskBtn = (k, label) => `<button id="task-layout-${k}" onclick="setTaskLayout('${k}')" class="px-2 py-0.5 rounded-md text-xs font-black ${(c.taskLayout || 'h') === k ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-900/70 hover:text-amber-900'}">${label}</button>`;
             const taskBody = taskVertical
                 ? `<div class="task-cols-box flex-1 min-h-0 overflow-x-auto bg-white/60 rounded-xl p-1.5"><div class="contact-cols task-cols">${tasks.map((t, i) => `
