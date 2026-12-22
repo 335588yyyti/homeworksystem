@@ -515,6 +515,25 @@ test('課程規劃可以先排好之後幾天的：每天各一份，到那天�
     expect(room.errors).toEqual([]);
 });
 
+test('課程規劃寫「08:35 …」「待辦 …」照寫的顯示不算節次；提醒事項當天（不提前）就只放那天的聯絡簿', async ({ browser }) => {
+    const cloud = createCloud();
+    // 2027-01-08 星期五早上
+    const room = await openEditorAt(browser, cloud, new Date(2027, 0, 8, 8, 0, 0));
+    await room.evaluate(() => {
+        const d = state.daily;
+        state.daily = { ...d, contact: { ...d.contact, tasks: ['08:35 畢旅行前提醒', '國語', '待辦：發行李清單', '數學'],
+            reminders: [{ text: '作文簿訂正完', date: '2027-01-07', before: 0, countdown: false }, { text: '畢旅', date: '2027-01-11', before: 3, countdown: true }] } };
+        renderContact();
+    });
+    const task = room.locator('#morning-task');
+    await expect(task).toContainText('08:35');
+    await expect(task).toContainText('待辦');
+    await expect(task.locator('li')).toHaveText(['08:35畢旅行前提醒', '第1節國語', '待辦發行李清單', '第2節數學']);
+    expect(await room.evaluate(() => ['2027-01-06', '2027-01-07', '2027-01-08', '2027-01-11'].map((k) => reminderItems(state.daily.contact, k))))
+        .toEqual([[], ['作文簿訂正完'], ['畢旅倒數3天'], ['今天畢旅']]);
+    expect(room.errors).toEqual([]);
+});
+
 test('家長頁看得到最近 3 天的聯絡簿，可以點日期切換；下午 3 點後換成明天那份', async ({ browser }) => {
     const cloud = createCloud();
     // 2026-12-10 星期四早上
