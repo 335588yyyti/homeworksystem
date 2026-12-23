@@ -200,3 +200,26 @@ test('下方清單很多時不會把看板第二排擠掉：清單變成可以�
     const clipped = await page.evaluate(() => [...document.querySelectorAll('#view-dashboard > div')].some((c) => c.scrollHeight > c.clientHeight + 2));
     expect(clipped).toBe(false);
 });
+
+test('下方清單：同一項作業頁數接在一起的合成一個，點一下全部消掉，也能一起復原', async ({ browser }) => {
+    const cloud = createCloud();
+    const page = await openDevice(browser, cloud);
+    await unlockTeacher(page);
+    await page.evaluate(() => {
+        const add = ['數習｜12/2 62-63', '數習｜12/9 64-67', '數習｜12/16 p70-73', '數練｜12/10 44-45', '數練｜12/15 46-47', '八格卷｜12/1 6-2', '八格卷｜12/7 6-3'];
+        state.assignments.push(...add);
+        add.forEach(a => setStudentStatus(a, 4, false));
+        renderDashboard();
+    });
+    const row = page.locator('.offboard-row[data-seat="4"]');
+    await expect(row.locator('.offboard-seat', { hasText: '數習' })).toHaveCount(2);
+    await expect(row).toContainText('12/2–12/9 62-67');
+    await expect(row).toContainText('12/16 p70-73');
+    await expect(row).toContainText('12/10–12/15 44-47');
+    await expect(row.locator('.offboard-seat', { hasText: '八格卷' })).toHaveCount(2);
+    await row.locator('.offboard-seat', { hasText: '62-67' }).click();
+    expect(await page.evaluate(() => [getStudentStatus('數習｜12/2 62-63', 4), getStudentStatus('數習｜12/9 64-67', 4)])).toEqual([true, true]);
+    await expect(row).not.toContainText('62-67');
+    await page.click('#undo-bar button');
+    expect(await page.evaluate(() => [getStudentStatus('數習｜12/2 62-63', 4), getStudentStatus('數習｜12/9 64-67', 4)])).toEqual([false, false]);
+});
