@@ -3946,14 +3946,17 @@
                 bySeat.get(st.id).items.push(assignment);
             }));
             const seatNum = st => Number(getPureSeatNumber(st.name)) || 0;
-            document.getElementById('offboard-list').innerHTML = [...bySeat.values()].sort((x, y) => seatNum(x.st) - seatNum(y.st)).map(({ st, items }) => {
+            document.getElementById('offboard-list').innerHTML = [...bySeat.values()].sort((x, y) => seatNum(x.st) - seatNum(y.st)).map(({ st, items: rawItems }) => {
+                // 同一項作業、頁數接在一起的（例如數習 12/2 62-63、12/9 64-67）合成一個：數習 12/2–12/9 62-67
+                const items = mergeOffBoardItems(rawItems, a => isMissing(a, st.id));
                 const seat = escapeHtml(getPureSeatNumber(st.name));
                 // 座號和第一項綁在一起不分開，後面的項目接著排滿一行再換行（右邊不留空）
                 const who = `<span class="offboard-who text-lg font-black text-white bg-slate-700 rounded-lg px-1.5 leading-snug whitespace-nowrap">${seat} 號</span>`;
-                const chips = items.map(assignment => {
-                    const missing = isMissing(assignment, st.id);
-                    const { base, detail } = splitAssignment(assignment);
-                    return `<button data-asgn="${escapeHtml(assignment)}" onclick="clearOffBoard(this.dataset.asgn, ${st.id})" class="offboard-seat px-1 py-0.5 rounded-md text-[14px] font-black leading-tight border whitespace-nowrap ${missing ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-rose-50 text-rose-700 border-rose-300'} ${editable ? 'hover:brightness-95' : 'cursor-default'}" title="${seat} 號${missing ? '缺交' : '待訂正'}：${escapeHtml(assignment)}">${missing ? '<span class="text-xs">缺</span>' : ''}${escapeHtml(base)}${detail ? `<span class="text-xs font-bold opacity-80 ml-0.5">${escapeHtml(detail)}</span>` : ''}</button>`;
+                const chips = items.map(({ list, base: mBase, detail: mDetail }) => {
+                    const assignment = list.join('、');
+                    const missing = isMissing(list[0], st.id);
+                    const { base, detail } = list.length > 1 ? { base: mBase, detail: mDetail } : splitAssignment(list[0]);
+                    return `<button data-asgn="${escapeHtml(list.join('\n'))}" onclick="clearOffBoard(this.dataset.asgn, ${st.id})" class="offboard-seat px-1 py-0.5 rounded-md text-[14px] font-black leading-tight border whitespace-nowrap ${missing ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-rose-50 text-rose-700 border-rose-300'} ${editable ? 'hover:brightness-95' : 'cursor-default'}" title="${seat} 號${missing ? '缺交' : '待訂正'}：${escapeHtml(assignment)}">${missing ? '<span class="text-xs">缺</span>' : ''}${escapeHtml(base)}${detail ? `<span class="text-xs font-bold opacity-80 ml-0.5">${escapeHtml(detail)}</span>` : ''}</button>`;
                 });
                 return `<div class="offboard-row contents" data-seat="${seat}"><span class="offboard-first inline-flex items-center gap-1 whitespace-nowrap">${who}${chips[0] || ''}</span>${chips.slice(1).join('')}</div>`;
             }).join('');
@@ -3982,22 +3985,55 @@
         window.addEventListener('resize', () => fitOffBoard());
 
         // 下方小清單：老師或小幫手點一下就算完成（5 秒內可以復原）
-        function clearOffBoard(assignment, studentId) {
+        // 下方清單：同一項作業、頁數接在一起（或重疊）的合成一個，點一下全部消掉
+        // 「數習 12/9 64-67」「數習 12/16 p70-73」不相接就分開；缺交和待訂正不合在一起
+        function offBoardPages(assignment) {
+            const { base, detail } = splitAssignment(assignment);
+            const m = String(detail).trim().match(/^(\d{1,2}\/\d{1,2})\s*[Pp]?\.?\s*(\d{1,3})(?:\s*[-–~～]\s*[Pp]?\.?\s*(\d{1,3}))?$/);
+            if (!m) return null;
+            const a = Number(m[2]), b = Number(m[3] || m[2]);
+            if (b < a) return null; // 「6-2」是第6單元第2節，不是頁數
+            return { base, date: m[1], from: a, to: b };
+        }
+        function mergeOffBoardItems(items, isMiss) {
+            const groups = [];
+            items.forEach(a => {
+                const pg = offBoardPages(a);
+                if (pg) {
+                    const miss = !!isMiss(a);
+                    const g = groups.find(x => x.pg && x.pg.base === pg.base && x.miss === miss && pg.from <= x.pg.to + 1 && pg.to >= x.pg.from - 1);
+                    if (g) {
+                        g.list.push(a);
+                        g.parts.push(pg);
+                        g.pg = { ...g.pg, from: Math.min(g.pg.from, pg.from), to: Math.max(g.pg.to, pg.to) };
+                        return;
+                    }
+                    groups.push({ list: [a], parts: [pg], pg, miss });
+                } else groups.push({ list: [a] });
+            });
+            return groups.map(g => {
+                if (g.list.length < 2) return { list: g.list };
+                const parts = [...g.parts].sort((x, y) => x.from - y.from);
+                const dates = parts[0].date === parts[parts.length - 1].date ? parts[0].date : `${parts[0].date}–${parts[parts.length - 1].date}`;
+                return { list: g.list, base: g.pg.base, detail: `${dates} ${g.pg.from}-${g.pg.to}` };
+            });
+        }
+        function clearOffBoard(assignments, studentId) {
             if (!canEditBoard()) {
                 window.soundEffect.playToggle();
                 showToast('訂正完請找老師或小幫手消掉', false);
                 return;
             }
-            if (!window.state.assignments.includes(assignment)) return;
-            const previous = getStudentStatus(assignment, studentId);
-            if (previous === true) return;
-            setStudentStatus(assignment, studentId, true);
+            const list = String(assignments).split('\n').filter(a => window.state.assignments.includes(a) && getStudentStatus(a, studentId) !== true);
+            if (!list.length) return;
+            const changes = list.map(assignment => ({ assignment, studentId, previous: getStudentStatus(assignment, studentId), next: true }));
+            list.forEach(a => setStudentStatus(a, studentId, true));
             window.soundEffect.playSuccess();
-            showToast(`座號 ${getSeatLabel(studentId)}【${assignment}】已完成`);
+            showToast(`座號 ${getSeatLabel(studentId)}【${list.join('、')}】已完成`);
             renderOffBoard();
             refreshPendingList();
-            window.syncStatusChange([[assignment, studentId, true]], { delay: true });
-            showUndo({ assignment, studentId, previous, next: true });
+            window.syncStatusChange(list.map(a => [a, studentId, true]), { delay: true });
+            showUndo({ ...changes[0], more: changes.slice(1) });
             scheduleAutoPromote();
         }
 
@@ -5102,7 +5138,8 @@
             lastSeatChange = change;
             const seat = getSeatLabel(change.studentId);
             const what = change.next === STATUS_MISSING ? '登記缺交' : (change.next === true ? '已消單' : (change.previous === STATUS_MISSING ? '已補交' : '改成紅燈'));
-            document.getElementById('undo-text').textContent = `${seat} 號【${change.assignment}】${what}`;
+            const more = (change.more || []).length;
+            document.getElementById('undo-text').textContent = `${seat} 號【${change.assignment}】${more ? `等 ${more + 1} 項` : ''}${what}`;
             const bar = document.getElementById('undo-bar');
             bar.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
             clearTimeout(undoTimer);
@@ -5121,11 +5158,13 @@
             hideUndo();
             if (!change || !window.state.assignments.includes(change.assignment)) return;
             if (!window.state.students.some(st => st.id === change.studentId)) return;
-            setStudentStatus(change.assignment, change.studentId, change.previous);
+            // 合併的那一個一次消掉好幾項：一起復原
+            const all = [change, ...(change.more || [])].filter(c => window.state.assignments.includes(c.assignment));
+            all.forEach(c => setStudentStatus(c.assignment, c.studentId, c.previous));
             window.soundEffect.playToggle();
-            refreshAssignmentCards(change.assignment, [change.studentId]);
+            all.forEach(c => refreshAssignmentCards(c.assignment, [c.studentId]));
             refreshPendingList();
-            window.syncStatusChange([[change.assignment, change.studentId, change.previous]], { delay: true });
+            window.syncStatusChange(all.map(c => [c.assignment, c.studentId, c.previous]), { delay: true });
             showToast(`已復原：${getSeatLabel(change.studentId)} 號【${change.assignment}】`);
         }
 
